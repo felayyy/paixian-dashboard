@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>排线明细</title>
+  <link rel="icon" href="data:,">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="data.js"></script>
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --ink: #1f2328;
+      --muted: #6b7280;
+      --line: #e4e7eb;
+      --blue: #2563eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+    body.selecting { user-select: none; }
+    .topbar {
+      display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+      padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line);
+    }
+    .topbar h1 { margin: 0; font-size: 17px; font-weight: 600; }
+    .meta { color: var(--muted); font-size: 12px; }
+    .topbar-actions { margin-left: auto; display: flex; gap: 8px; }
+    .main { padding: 16px 24px 40px; }
+    .toolbar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      padding: 10px 12px; margin-bottom: 12px;
+    }
+    input, select, button {
+      font: inherit; font-size: 13px; color: var(--ink);
+      border: 1px solid #d6dae0; border-radius: 6px; background: #fff;
+      padding: 6px 9px; outline: none; height: 32px;
+    }
+    input:focus, select:focus { border-color: var(--blue); }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover:not(:disabled) { border-color: #b9bfc7; }
+    button.primary { background: #1f2328; color: #fff; border-color: #1f2328; }
+    button.primary:hover { background: #000; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #search { width: 240px; }
+    .spacer { margin-left: auto; }
+    .status { color: var(--muted); font-size: 12px; }
+    .del-sel-btn { color: #b42318; border-color: #fecdca; }
+    .del-sel-btn:hover:not(:disabled) { background: #fef3f2; }
+    .line-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      padding: 8px 12px; margin-bottom: 12px;
+    }
+    .line-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill-btn {
+      height: 26px; padding: 0 12px; font-size: 12px; border-radius: 999px;
+      border: 1px solid var(--line); color: var(--muted); background: #fff;
+    }
+    .pill-btn:hover { border-color: #b9bfc7; color: var(--ink); }
+    .pill-btn.active { background: #1f2328; border-color: #1f2328; color: #fff; }
+    .pill-btn.droptarget { border-color: var(--blue); background: #eef4ff; color: var(--blue); }
+    .hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+    .table-wrap {
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      overflow: auto; max-height: calc(100vh - 240px);
+    }
+    table { width: 100%; min-width: 1740px; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+    thead th {
+      position: sticky; top: 0; z-index: 3;
+      background: #fafbfc; color: var(--muted); font-weight: 600; text-align: left;
+      padding: 10px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
+    }
+    thead th.sel-col { width: 62px; }
+    tbody td { padding: 6px 10px; border-bottom: 1px solid #f0f2f4; white-space: nowrap; }
+    tbody td.sel-cell { padding: 6px 6px 6px 10px; }
+    tbody tr:nth-child(even) { background: #fcfcfd; }
+    tbody tr:hover { background: #f3f6fd; }
+    tbody tr.sel { background: #eef4ff !important; }
+    tbody tr.sel td { box-shadow: inset 0 1px 0 #cfe0ff, inset 0 -1px 0 #cfe0ff; }
+    tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--blue), inset 0 1px 0 #cfe0ff, inset 0 -1px 0 #cfe0ff; }
+    tbody tr.dragging { opacity: .35; }
+    tbody tr.drop-before td { box-shadow: inset 0 2px 0 var(--blue); }
+    tbody tr.drop-after td { box-shadow: inset 0 -2px 0 var(--blue); }
+    .row-chk { width: 14px; height: 14px; padding: 0; margin: 0 6px 0 0; vertical-align: middle; cursor: pointer; accent-color: var(--blue); }
+    .grip {
+      display: inline-block; cursor: grab; color: #b6bcc4; font-size: 13px;
+      letter-spacing: -2px; vertical-align: middle; padding: 0 2px; user-select: none;
+    }
+    .grip:hover { color: #4b5563; }
+    .grip:active { cursor: grabbing; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+    .del-btn { height: 26px; padding: 0 8px; font-size: 12px; color: #b42318; border-color: var(--line); }
+    .del-btn:hover { background: #fef3f2; border-color: #fecdca; }
+    .cell-input {
+      height: 26px; padding: 2px 6px; border-color: transparent; background: transparent;
+      font-size: 12.5px; border-radius: 4px;
+    }
+    .cell-input:hover { border-color: #d6dae0; background: #fff; }
+    .cell-input:focus { border-color: var(--blue); background: #fff; }
+    .num-input { width: 88px; text-align: right; }
+    .time-cell { display: inline-flex; align-items: center; gap: 2px; }
+    .time-input { width: 86px; }
+    .time-input::placeholder { color: #b6bcc4; }
+    .pick-btn {
+      height: 22px; width: 20px; padding: 0; font-size: 11px; line-height: 1;
+      color: var(--muted); border-color: transparent; background: transparent;
+    }
+    .pick-btn:hover { border-color: #d6dae0; background: #fff; color: var(--ink); }
+    .time-pop {
+      position: fixed; z-index: 99; display: none;
+      background: #fff; border: 1px solid var(--line); border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, .12); padding: 10px;
+      font-size: 12.5px;
+    }
+    .time-pop.open { display: block; }
+    .time-pop .row { display: flex; align-items: center; gap: 6px; }
+    .time-pop select { height: 28px; padding: 2px 4px; font-size: 12.5px; }
+    .time-pop .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+    .time-pop .actions button { height: 26px; padding: 0 10px; font-size: 12px; }
+    .src { color: var(--muted); font-size: 12px; }
+    .empty-row td { text-align: center; color: var(--muted); padding: 40px; }
+    .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+    @media (max-width: 720px) {
+      .topbar, .main { padding-left: 12px; padding-right: 12px; }
+      #search { width: 100%; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>排线明细</h1>
+    <span class="meta" id="meta"></span>
+    <div class="topbar-actions">
+      <button id="exportExcelBtn" class="primary">导出 Excel</button>
+      <button id="exportBtn">导出当前视图 CSV</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="搜索订单号 / 客户 / 款号 / 规格">
+      <select id="sourceFilter"><option value="">全部来源</option></select>
+      <select id="categoryFilter"><option value="">全部品类</option></select>
+      <button id="resetBtn">重置筛选</button>
+      <span class="spacer"></span>
+      <span class="status" id="editStatus"></span>
+      <button id="delSelBtn" class="del-sel-btn" disabled>删除选中</button>
+      <button id="undoBtn">撤销删除</button>
+      <button id="restoreBtn">恢复全部</button>
+    </div>
+
+    <div class="line-bar">
+      <span class="line-label">线体</span>
+      <div class="pill-group" id="linePills"></div>
+      <span class="hint">拖行首 ⠿ 可调顺序（多选时整组移动），拖到线体胶囊上可改线体；按住已选行上下的文本拖动可框选，Ctrl+Z 撤回，右键取消多选</span>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="sel-col"><input type="checkbox" id="allChk" title="全选当前页"></th><th>预计生产时间</th><th>物料齐套时间</th><th>线体</th><th>订单号</th>
+            <th>成品编码</th><th>客户</th><th>品类</th><th>规格</th><th>款号</th><th>框条型号</th>
+            <th class="num">订单量</th><th class="num">排产量</th><th class="num">完工量</th>
+            <th class="num">尾数</th><th class="num">线工时</th><th>数据来源</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <span id="pageInfo"></span>
+      <button id="prevBtn">上一页</button>
+      <button id="nextBtn">下一页</button>
+    </div>
+  </main>
+
+  <div class="time-pop" id="timePop">
+    <div class="row">
+      <select id="tpMonth"></select><span>月</span>
+      <select id="tpDay"></select><span>日</span>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <select id="tpHour"></select><span>时</span>
+      <select id="tpMin"></select><span>分</span>
+    </div>
+    <div class="actions">
+      <button id="tpClear">清空</button>
+      <button id="tpOk" class="primary">确定</button>
+    </div>
+  </div>
+
+  <script>
+    const D = window.REPORT_DATA;
+    const STORAGE_KEY = 'schedule-dashboard-' + D.sourceFile + '-' + D.generatedAt;
+    const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: '' }));
+    const hydrate = r => ({ ...r, readyTime: r.readyTime || '', seq: Number(r.seq) || 0 });
+    function loadState() {
+      try {
+        const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (s && Array.isArray(s.rows) && Array.isArray(s.deletedRows)) {
+          return { rows: s.rows.map(hydrate), deletedRows: s.deletedRows.map(hydrate) };
+        }
+      } catch (e) {}
+      return { rows: originalRows.map(r => ({ ...r })), deletedRows: [] };
+    }
+    const initial = loadState();
+    let rows = initial.rows;
+    let deletedRows = initial.deletedRows;
+    const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows, deletedRows }));
+
+    /* ---------- 操作历史（Ctrl+Z 撤回） ---------- */
+    const history = [];
+    function snapshot() {
+      history.push({
+        rows: rows.map(r => ({ ...r })),
+        deletedRows: deletedRows.map(r => ({ ...r }))
+      });
+      if (history.length > 100) history.shift();
+    }
+    function undoStep() {
+      const s = history.pop();
+      if (!s) { flash('没有可撤回的操作'); return; }
+      rows = s.rows;
+      deletedRows = s.deletedRows;
+      const alive = new Set(rows.map(r => r.seq));
+      selected = new Set([...selected].filter(seq => alive.has(seq)));
+      saveState();
+      applyFilter(false);
+    }
+    let flashTimer = null;
+    function flash(msg) {
+      const el = document.getElementById('editStatus');
+      const old = el.textContent;
+      el.textContent = msg;
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => { el.textContent = old; refreshStatus(); }, 1600);
+    }
+    const fmt = new Intl.NumberFormat('zh-CN');
+    const uniq = key => [...new Set(rows.map(r => r[key]).filter(v => v !== '' && v != null))];
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    const metaEl = document.getElementById('meta');
+    const refreshMeta = () => {
+      metaEl.textContent = `生成 ${D.generatedAt} · 排产区间 ${D.planRange[0]} ~ ${D.planRange[1]} · 共 ${fmt.format(rows.length)} 条 · 源表 ${D.sourceFile}`;
+    };
+    metaEl.title = `尾数明细：${D.sourceFiles.tail}\n计划导出：${D.sourceFiles.plan}`;
+
+    const pageSize = 50;
+    let page = 1;
+    let filtered = rows.slice();
+    let selected = new Set();
+    let lastChkIdx = -1;
+    const search = document.getElementById('search');
+    const sourceFilter = document.getElementById('sourceFilter');
+    const categoryFilter = document.getElementById('categoryFilter');
+    const linePills = document.getElementById('linePills');
+    const tbody = document.getElementById('tbody');
+    const lineOptions = Array.from({ length: 10 }, (_, i) => 301 + i);
+    let activeLine = '';
+    uniq('source').forEach(v => sourceFilter.add(new Option(v, v)));
+    uniq('category').forEach(v => categoryFilter.add(new Option(v, v)));
+
+    function renderLinePills() {
+      linePills.innerHTML = ['', ...lineOptions].map(v => `
+        <button class="pill-btn ${String(activeLine) === String(v) ? 'active' : ''}" data-line="${v}">${v === '' ? '全部' : v}</button>`).join('');
+    }
+    linePills.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-line]');
+      if (!btn) return;
+      const v = btn.dataset.line;
+      activeLine = String(activeLine) === v ? '' : v;
+      renderLinePills();
+      applyFilter();
+    });
+
+    const exportHead = ['预计生产时间','物料齐套时间','线体','订单号','成品编码','客户','品类','规格','款号','框条型号','订单量','排产量','完工量','尾数','线工时','数据来源'];
+    const exportRow = r => [r.date, r.readyTime, r.line, r.order, r.sku, r.customer, r.category, r.spec, r.style, r.frame, r.orderQty, r.planQty, r.doneQty, r.tailQty, r.hours, r.source];
+
+    function refreshStatus() {
+      refreshMeta();
+      document.getElementById('editStatus').textContent =
+        `已选 ${selected.size} 条 · 已删除 ${deletedRows.length} 条 · 修改自动保存`;
+      document.getElementById('delSelBtn').disabled = selected.size === 0;
+      document.getElementById('delSelBtn').textContent = selected.size ? `删除选中 (${selected.size})` : '删除选中';
+      document.getElementById('undoBtn').disabled = deletedRows.length === 0;
+    }
+    function applyFilter(resetPage = true) {
+      const s = search.value.trim().toLowerCase();
+      const src = sourceFilter.value, cat = categoryFilter.value;
+      filtered = rows.filter(r => {
+        if (src && r.source !== src) return false;
+        if (activeLine && String(r.line) !== activeLine) return false;
+        if (cat && r.category !== cat) return false;
+        if (s && ![r.order, r.customer, r.style, r.spec, r.sku, r.readyTime].join(' ').toLowerCase().includes(s)) return false;
+        return true;
+      });
+      if (resetPage) page = 1;
+      if ((page - 1) * pageSize >= filtered.length && page > 1) page = 1;
+      renderTable();
+    }
+    function renderTable() {
+      const start = (page - 1) * pageSize;
+      const slice = filtered.slice(start, start + pageSize);
+      tbody.innerHTML = slice.length ? slice.map(r => `
+        <tr data-seq="${r.seq}" class="${selected.has(r.seq) ? 'sel' : ''}">
+          <td class="sel-cell">
+            <input type="checkbox" class="row-chk" data-seq="${r.seq}" ${selected.has(r.seq) ? 'checked' : ''}>
+            <span class="grip" title="按住此处或行内任意空白处拖动可调整顺序；拖到上方线体胶囊可改线体">⠿</span>
+          </td>
+          <td>${esc(r.date)}</td>
+          <td>
+            <span class="time-cell">
+              <input class="cell-input time-input" type="text" inputmode="numeric" maxlength="11" placeholder="月-日 时:分" data-act="ready" data-seq="${r.seq}" value="${esc(r.readyTime)}">
+              <button class="pick-btn" data-act="pick" data-seq="${r.seq}" title="选择时间">▾</button>
+            </span>
+          </td>
+          <td>${esc(r.line)}</td>
+          <td>${esc(r.order)}</td>
+          <td>${esc(r.sku)}</td>
+          <td>${esc(r.customer)}</td>
+          <td>${esc(r.category)}</td>
+          <td class="ellipsis" title="${esc(r.spec)}">${esc(r.spec)}</td>
+          <td>${esc(r.style)}</td>
+          <td class="ellipsis" title="${esc(r.frame)}">${esc(r.frame)}</td>
+          <td class="num">${fmt.format(r.orderQty)}</td>
+          <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="planQty" data-seq="${r.seq}" value="${r.planQty ?? 0}"></td>
+          <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="doneQty" data-seq="${r.seq}" value="${r.doneQty ?? 0}"></td>
+          <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="tailQty" data-seq="${r.seq}" value="${r.tailQty ?? 0}"></td>
+          <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
+          <td class="src">${esc(r.source)}</td>
+          <td><button class="del-btn" data-act="delete" data-seq="${r.seq}">删除</button></td>
+        </tr>`).join('') : '<tr class="empty-row"><td colspan="18">当前筛选条件下没有数据</td></tr>';
+      const end = Math.min(start + pageSize, filtered.length);
+      document.getElementById('pageInfo').textContent = `共 ${fmt.format(filtered.length)} 条，当前 ${filtered.length ? start + 1 : 0}-${end}`;
+      document.getElementById('prevBtn').disabled = page <= 1;
+      document.getElementById('nextBtn').disabled = end >= filtered.length;
+      syncAllChk();
+      refreshStatus();
+    }
+    function visibleSeqs() {
+      return [...tbody.querySelectorAll('tr[data-seq]')].map(tr => Number(tr.dataset.seq));
+    }
+    function syncAllChk() {
+      const seqs = visibleSeqs();
+      const all = document.getElementById('allChk');
+      all.checked = seqs.length > 0 && seqs.every(s => selected.has(s));
+      all.indeterminate = !all.checked && seqs.some(s => selected.has(s));
+    }
+    function paintSelection() {
+      [...tbody.querySelectorAll('tr[data-seq]')].forEach(tr => {
+        const on = selected.has(Number(tr.dataset.seq));
+        tr.classList.toggle('sel', on);
+        const c = tr.querySelector('.row-chk');
+        if (c) c.checked = on;
+      });
+      syncAllChk();
+      refreshStatus();
+    }
+    function toggleSel(seq) {
+      if (selected.has(seq)) selected.delete(seq); else selected.add(seq);
+      paintSelection();
+    }
+    function deleteSeqs(seqs) {
+      if (!seqs.length) return;
+      snapshot();
+      const set = new Set(seqs);
+      const del = rows.filter(r => set.has(r.seq));
+      rows = rows.filter(r => !set.has(r.seq));
+      deletedRows.push(...del);
+      del.forEach(r => selected.delete(r.seq));
+      saveState(); applyFilter(false);
+    }
+
+    [search, sourceFilter, categoryFilter].forEach(el => el.addEventListener('input', () => applyFilter()));
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      search.value = ''; sourceFilter.value = ''; categoryFilter.value = ''; activeLine = ''; renderLinePills(); applyFilter();
+    });
+    document.getElementById('prevBtn').addEventListener('click', () => { if (page > 1) { page--; renderTable(); } });
+    document.getElementById('nextBtn').addEventListener('click', () => { if (page * pageSize < filtered.length) { page++; renderTable(); } });
+
+    document.getElementById('allChk').addEventListener('change', e => {
+      const seqs = visibleSeqs();
+      if (e.target.checked) seqs.forEach(s => selected.add(s));
+      else seqs.forEach(s => selected.delete(s));
+      paintSelection();
+    });
+    document.getElementById('delSelBtn').addEventListener('click', () => deleteSeqs([...selected]));
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      const r = deletedRows.pop();
+      if (!r) return;
+      snapshot();
+      rows.push(hydrate(r)); saveState(); applyFilter(false);
+    });
+    document.getElementById('restoreBtn').addEventListener('click', () => {
+      if (!confirm('确认放弃所有修改（含排序、改线体、删除），恢复源数据？')) return;
+      localStorage.removeItem(STORAGE_KEY); window.location.reload();
+    });
+
+    /* ---------- 单击删除 / 勾选 ---------- */
+    tbody.addEventListener('click', e => {
+      const chk = e.target.closest('input.row-chk');
+      if (chk) {
+        const seqs = visibleSeqs();
+        const idx = seqs.indexOf(Number(chk.dataset.seq));
+        if (e.shiftKey && lastChkIdx >= 0) {
+          const a = Math.min(lastChkIdx, idx), b = Math.max(lastChkIdx, idx);
+          for (let i = a; i <= b; i++) selected.add(seqs[i]);
+          paintSelection();
+        } else {
+          toggleSel(Number(chk.dataset.seq));
+        }
+        lastChkIdx = idx;
+        return;
+      }
+      const btn = e.target.closest('button[data-act="delete"]');
+      if (!btn) return;
+      deleteSeqs([Number(btn.dataset.seq)]);
+    });
+
+    /* ---------- 物料齐套时间：手动输入 + 点击选择 ---------- */
+    // 只录入“月日时分”，自动补 - 和 :
+    function normalizeReady(raw) {
+      const d = String(raw || '').replace(/\D/g, '').slice(0, 8);
+      if (!d) return '';
+      const mm = d.slice(0, 2);
+      const dd = d.slice(2, 4);
+      const hh = d.slice(4, 6);
+      const mi = d.slice(6, 8);
+      let out = mm;
+      if (dd) out += '-' + dd;
+      if (hh) out += ' ' + hh;
+      if (mi) out += ':' + mi;
+      return out;
+    }
+
+    const timePop = document.getElementById('timePop');
+    const tpMonth = document.getElementById('tpMonth');
+    const tpDay = document.getElementById('tpDay');
+    const tpHour = document.getElementById('tpHour');
+    const tpMin = document.getElementById('tpMin');
+    const pad = n => String(n).padStart(2, '0');
+    for (let m = 1; m <= 12; m++) tpMonth.add(new Option(pad(m), pad(m)));
+    for (let h = 0; h <= 23; h++) tpHour.add(new Option(pad(h), pad(h)));
+    for (let mi = 0; mi <= 59; mi++) tpMin.add(new Option(pad(mi), pad(mi)));
+    function fillDays() {
+      const days = new Date(2024, Number(tpMonth.value), 0).getDate(); // 闰年取最大天数
+      const keep = tpDay.value;
+      tpDay.innerHTML = '';
+      for (let d = 1; d <= days; d++) tpDay.add(new Option(pad(d), pad(d)));
+      if (keep && Number(keep) <= days) tpDay.value = keep;
+    }
+    tpMonth.addEventListener('change', fillDays);
+    fillDays();
+
+    let popSeq = null;
+    function openTimePop(seq, anchor) {
+      const r = rows.find(x => x.seq === seq);
+      if (!r) return;
+      popSeq = seq;
+      const m = /^(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})$/.exec(r.readyTime || '');
+      const now = new Date();
+      tpMonth.value = m ? pad(Math.min(12, Number(m[1]))) : pad(now.getMonth() + 1);
+      fillDays();
+      tpDay.value = m ? pad(Math.min(Number(tpDay.options.length), Number(m[2]))) : pad(now.getDate());
+      tpHour.value = m ? pad(Math.min(23, Number(m[3]))) : pad(now.getHours());
+      tpMin.value = m ? pad(Math.min(59, Number(m[4]))) : pad(now.getMinutes());
+      timePop.classList.add('open');
+      const rect = anchor.getBoundingClientRect();
+      const w = timePop.offsetWidth, h = timePop.offsetHeight;
+      let left = rect.left;
+      let top = rect.bottom + 4;
+      if (left + w > window.innerWidth - 8) left = window.innerWidth - w - 8;
+      if (top + h > window.innerHeight - 8) top = rect.top - h - 4;
+      timePop.style.left = Math.max(8, left) + 'px';
+      timePop.style.top = Math.max(8, top) + 'px';
+    }
+    function closeTimePop() {
+      timePop.classList.remove('open');
+      popSeq = null;
+    }
+    function applyTimePop(value) {
+      const r = rows.find(x => x.seq === popSeq);
+      if (!r) return;
+      snapshot();
+      r.readyTime = value;
+      saveState();
+      const input = tbody.querySelector(`input[data-act="ready"][data-seq="${popSeq}"]`);
+      if (input) input.value = value;
+      closeTimePop();
+    }
+    document.getElementById('tpOk').addEventListener('click', () => {
+      applyTimePop(`${tpMonth.value}-${tpDay.value} ${tpHour.value}:${tpMin.value}`);
+    });
+    document.getElementById('tpClear').addEventListener('click', () => applyTimePop(''));
+    document.addEventListener('mousedown', e => {
+      if (!timePop.classList.contains('open')) return;
+      if (timePop.contains(e.target) || e.target.closest('button[data-act="pick"]')) return;
+      closeTimePop();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && timePop.classList.contains('open')) closeTimePop();
+    });
+
+    tbody.addEventListener('click', e => {
+      const pick = e.target.closest('button[data-act="pick"]');
+      if (!pick) return;
+      e.stopPropagation();
+      if (timePop.classList.contains('open') && popSeq === Number(pick.dataset.seq)) { closeTimePop(); return; }
+      openTimePop(Number(pick.dataset.seq), pick);
+    });
+
+    tbody.addEventListener('input', e => {
+      if (e.target.dataset.act !== 'ready') return;
+      const pos = e.target.selectionStart;
+      const before = e.target.value;
+      e.target.value = normalizeReady(before);
+      if (before.length === e.target.value.length) {
+        try { e.target.setSelectionRange(pos, pos); } catch (err) {}
+      }
+    });
+    tbody.addEventListener('change', e => {
+      const input = e.target;
+      if (!input.dataset.act) return;
+      const r = rows.find(x => x.seq === Number(input.dataset.seq));
+      if (!r) return;
+      snapshot();
+      if (input.dataset.act === 'ready') {
+        r.readyTime = normalizeReady(input.value);
+        input.value = r.readyTime;
+      } else {
+        const v = Number(input.value);
+        r[input.dataset.act] = input.value === '' || isNaN(v) ? 0 : v;
+        input.value = r[input.dataset.act];
+      }
+      saveState();
+    });
+
+    /* ---------- 鼠标拖拽：框选多行 / 排序 / 拖到线体胶囊改线体 ---------- */
+    let pending = null;   // { kind:'select'|'reorder', seq, idx, base, x, y }
+    let active = null;    // 触发阈值后的拖拽状态
+    let dropAt = null;    // { seq, after }
+    let justDragged = false;
+    const tableWrap = document.querySelector('.table-wrap');
+    const clearDropMarks = () => {
+      tbody.querySelectorAll('.drop-before, .drop-after').forEach(tr => tr.classList.remove('drop-before', 'drop-after'));
+      linePills.querySelectorAll('.droptarget').forEach(b => b.classList.remove('droptarget'));
+    };
+    const cleanupDrag = () => {
+      tbody.querySelectorAll('tr.dragging').forEach(tr => tr.classList.remove('dragging'));
+      clearDropMarks();
+      document.body.classList.remove('selecting');
+      pending = null; active = null; dropAt = null;
+    };
+    function dragSelTo(idx) {
+      if (!active) return;
+      const rowsEls = [...tbody.querySelectorAll('tr[data-seq]')];
+      const a = Math.max(0, Math.min(active.idx, idx));
+      const b = Math.min(rowsEls.length - 1, Math.max(active.idx, idx));
+      selected = new Set(active.base || []);
+      for (let i = a; i <= b; i++) selected.add(Number(rowsEls[i].dataset.seq));
+      paintSelection();
+    }
+
+    tbody.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      const tr = e.target.closest('tr[data-seq]');
+      if (!tr) return;
+      const isGrip = !!e.target.closest('.grip');
+      if (isGrip) {
+        // 仅 ⠿ 手柄：拖动排序 / 拖到线体胶囊
+        e.preventDefault();
+        pending = { kind: 'reorder', seq: Number(tr.dataset.seq), x: e.clientX, y: e.clientY };
+        return;
+      }
+      // 输入框、按钮、链接上按下不参与框选
+      if (e.target.closest('input, select, button, a')) return;
+      // 整行文本区域：按下拖动框选多行
+      e.preventDefault();
+      const rowsEls = [...tbody.querySelectorAll('tr[data-seq]')];
+      pending = { kind: 'select', idx: rowsEls.indexOf(tr), base: e.shiftKey ? new Set(selected) : null, x: e.clientX, y: e.clientY };
+      justDragged = false;
+    });
+
+    tbody.addEventListener('click', e => {
+      if (e.target.closest('input, select, button, a, .grip')) return;
+      if (justDragged) { justDragged = false; return; }
+      const tr = e.target.closest('tr[data-seq]');
+      if (!tr) return;
+      toggleSel(Number(tr.dataset.seq));
+    });
+
+    document.addEventListener('mousemove', e => {
+      // 表格内拖动自动滚动
+      if (active && tableWrap) {
+        const r = tableWrap.getBoundingClientRect();
+        if (e.clientY < r.top + 34) tableWrap.scrollTop -= 12;
+        else if (e.clientY > r.bottom - 34) tableWrap.scrollTop += 12;
+      }
+      if (pending && !active) {
+        if (Math.abs(e.clientY - pending.y) + Math.abs(e.clientX - pending.x) < 4) return;
+        active = pending;
+        justDragged = true;
+        document.body.classList.add('selecting');
+        if (active.kind === 'reorder') {
+          // 若拖动的行属于选中的一批，则整组一起移动
+          active.group = selected.has(active.seq) && selected.size > 1 ? new Set(selected) : new Set([active.seq]);
+          tbody.querySelectorAll('tr[data-seq]').forEach(tr => {
+            if (active.group.has(Number(tr.dataset.seq))) tr.classList.add('dragging');
+          });
+        } else {
+          dragSelTo(active.idx);
+        }
+      }
+      if (!active) return;
+
+      if (active.kind === 'select') {
+        const tr = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('tr[data-seq]');
+        if (tr && tbody.contains(tr)) {
+          const rowsEls = [...tbody.querySelectorAll('tr[data-seq]')];
+          dragSelTo(rowsEls.indexOf(tr));
+        }
+        return;
+      }
+
+      // reorder / 拖到胶囊
+      const pill = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#linePills button[data-line]');
+      clearDropMarks();
+      dropAt = null;
+      if (pill && pill.dataset.line !== '') {
+        pill.classList.add('droptarget');
+        active.overLine = pill.dataset.line;
+        return;
+      }
+      active.overLine = null;
+      const tr = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('tr[data-seq]');
+      if (!tr || active.group.has(Number(tr.dataset.seq))) return;
+      const rect = tr.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      tr.classList.add(after ? 'drop-after' : 'drop-before');
+      dropAt = { seq: Number(tr.dataset.seq), after };
+    });
+
+    document.addEventListener('mouseup', () => {
+      const act = active;
+      const drop = dropAt;
+      if (!act) { pending = null; return; }
+      if (act.kind === 'select') { cleanupDrag(); return; }
+
+      if (act.overLine) {
+        // 改线体
+        snapshot();
+        const target = act.overLine;
+        const moving = selected.has(act.seq) && selected.size > 1
+          ? rows.filter(r => selected.has(r.seq))
+          : rows.filter(r => r.seq === act.seq);
+        moving.forEach(r => { r.line = /^\d+$/.test(target) ? Number(target) : target; });
+        saveState();
+        cleanupDrag();
+        applyFilter(false);
+        return;
+      }
+      if (drop) {
+        const groupSeqs = [...act.group];
+        const moving = rows.filter(r => act.group.has(r.seq));
+        const first = rows.findIndex(r => r.seq === moving[0].seq);
+        const last = rows.findIndex(r => r.seq === moving[moving.length - 1].seq);
+        const targetIdx = rows.findIndex(r => r.seq === drop.seq);
+        // 目标落在拖拽组内部则不处理
+        if (targetIdx >= 0 && targetIdx >= first && targetIdx <= last) { cleanupDrag(); return; }
+        snapshot();
+        rows = rows.filter(r => !act.group.has(r.seq));
+        let to = rows.findIndex(r => r.seq === drop.seq);
+        if (to < 0) to = rows.length; else if (drop.after) to += 1;
+        rows.splice(to, 0, ...moving);
+        saveState();
+        const keep = new Set(groupSeqs);
+        cleanupDrag();
+        applyFilter(false);
+        tbody.querySelectorAll('tr[data-seq]').forEach(tr => {
+          if (keep.has(Number(tr.dataset.seq))) {
+            tr.classList.add('sel');
+            setTimeout(() => tr.classList.remove('sel'), 700);
+          }
+        });
+        return;
+      }
+      cleanupDrag();
+    });
+
+    /* ---------- 右键清空多选 ---------- */
+    tbody.addEventListener('contextmenu', e => {
+      if (selected.size === 0) return;
+      e.preventDefault();
+      selected.clear();
+      paintSelection();
+      flash('已取消多选');
+    });
+
+    /* ---------- Ctrl+Z 撤回 ---------- */
+    document.addEventListener('keydown', e => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return;
+      if (String(e.key).toLowerCase() !== 'z') return;
+      if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault();
+      undoStep();
+    });
+
+    /* ---------- 导出 ---------- */
+    document.getElementById('exportExcelBtn').addEventListener('click', () => {
+      if (typeof XLSX === 'undefined') { alert('Excel 导出组件未加载，请改用 CSV 导出'); return; }
+      const ws = XLSX.utils.aoa_to_sheet([exportHead, ...rows.map(exportRow)]);
+      ws['!cols'] = exportHead.map((h, i) => ({ wch: i === 1 ? 20 : i === 2 ? 10 : i === 8 ? 30 : 14 }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '排线明细');
+      XLSX.writeFile(wb, '排线明细_编辑后.xlsx');
+    });
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const csv = '\uFEFF' + [exportHead, ...filtered.map(exportRow)].map(row => row.map(q).join(',')).join('\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a'); a.href = url; a.download = '排线明细_当前视图.csv'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    renderLinePills();
+    refreshMeta();
+    renderTable();
+  </script>
+</body>
+</html>
