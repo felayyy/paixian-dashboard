@@ -121,7 +121,7 @@
     }
     .modal-card textarea:focus { outline: none; border-color: var(--blue); }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-    .modal-hint { min-height: 16px; margin-top: 8px; font-size: 12px; color: #b42318; }
+    .modal-hint { min-height: 16px; margin-top: 8px; font-size: 12px; color: #b42318; white-space: pre-line; line-height: 1.7; }
     .table-wrap {
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
       overflow: auto; max-height: calc(100vh - 240px);
@@ -389,12 +389,27 @@
       };
     }
 
+    // 把 GitHub 的失败响应整理成可读原因
+    async function ghError(res, action) {
+      let msg = '';
+      try {
+        const j = await res.json();
+        msg = j && j.message ? j.message : '';
+      } catch (e) {}
+      const accepted = res.headers.get('x-accepted-github-permissions') || '';
+      const err = new Error(msg || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.action = action;
+      err.detail = msg;
+      err.accepted = accepted;
+      return err;
+    }
+
     async function ghRead() {
       const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}?ref=${SYNC.branch}`;
       const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
       if (res.status === 404) { remoteSha = null; return null; }
-      if (res.status === 401 || res.status === 403) throw new Error('auth');
-      if (!res.ok) throw new Error('read ' + res.status);
+      if (!res.ok) throw await ghError(res, '读取');
       const data = await res.json();
       remoteSha = data.sha;
       if (!data.content) return null;
@@ -434,15 +449,44 @@
           headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
           body: JSON.stringify(retryBody)
         });
-        if (!res2.ok) throw new Error('write ' + res2.status);
+        if (!res2.ok) throw await ghError(res2, '写入');
         const j2 = await res2.json();
         remoteSha = j2.content.sha;
         return;
       }
-      if (res.status === 401 || res.status === 403) throw new Error('auth');
-      if (!res.ok) throw new Error('write ' + res.status);
+      if (!res.ok) throw await ghError(res, '写入');
       const j = await res.json();
       remoteSha = j.content.sha;
+    }
+
+    // 诊断当前 Token：分别验证身份、仓库读取、写入权限
+    async function diagnose() {
+      const lines = [];
+      try {
+        const me = await fetch('https://api.github.com/user', { headers: ghHeaders() });
+        if (!me.ok) {
+          lines.push(`身份校验失败：${(await ghError(me, '身份')).detail || me.status}`);
+          return lines;
+        }
+        const u = await me.json();
+        lines.push(`身份：${u.login}`);
+      } catch (e) {
+        lines.push('无法访问 api.github.com，可能是网络或代理问题');
+        return lines;
+      }
+      try {
+        const r = await fetch(`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}`, { headers: ghHeaders() });
+        if (!r.ok) {
+          const e = await ghError(r, '仓库');
+          lines.push(`仓库读取失败：${e.detail || r.status}`);
+          return lines;
+        }
+        const repo = await r.json();
+        lines.push(`仓库：${repo.full_name}（${repo.private ? '私有' : '公开'}）`);
+      } catch (e) {
+        lines.push(`仓库校验异常：${e.message}`);
+      }
+      return lines;
     }
 
     async function pushNow() {
@@ -457,11 +501,10 @@
         await ghWrite(payload, `plan: ${range} ${new Date().toLocaleString('zh-CN')}`);
         setSync('ok', '已保存到云端');
       } catch (err) {
-        if (String(err.message) === 'auth') {
-          setSync('error', 'Token 无效或过期');
-          showTokenModal('Token 无效或没有该仓库的读写权限，请重新填写');
-        } else {
-          setSync('error', '保存失败（有未保存的修改）');
+        const reason = err.detail || err.message || '未知错误';
+        setSync('error', `保存失败：${err.status || ''} ${reason}`.trim());
+        if (err.status === 401 || err.status === 403 || err.status === 404) {
+          openTokenModalWithError(err);
         }
       } finally {
         pushing = false;
@@ -496,8 +539,9 @@
         setSync('ok', '已载入云端计划');
         pullBtn.hidden = true;
       } catch (err) {
-        if (String(err.message) === 'auth') setSync('error', 'Token 无效或过期');
-        else setSync('error', '读取失败');
+        const reason = err.detail || err.message || '未知错误';
+        setSync('error', `读取失败：${err.status || ''} ${reason}`.trim());
+        if (err.status === 401 || err.status === 403 || err.status === 404) openTokenModalWithError(err);
       }
     }
 
@@ -571,6 +615,29 @@
       tokenModal.classList.add('open');
       tokenInput.focus();
     }
+
+    // 出错时打开弹窗：展示 GitHub 原文 + 自动诊断结论
+    async function openTokenModalWithError(err) {
+      const parts = [];
+      if (err && (err.detail || err.status)) {
+        parts.push(`GitHub 返回：${err.status || ''} ${err.detail || ''}`.trim());
+      }
+      if (err && err.status === 403) {
+        parts.push('原因：该 Token 没有此仓库的写入权限（Contents 需设为 Read and write）。');
+        if (err.accepted) parts.push(`GitHub 要求权限：${err.accepted}`);
+      }
+      if (err && err.status === 404) {
+        parts.push('原因：Token 只授权了部分仓库，需把 paixian-plan-data 加入 Repository access。');
+      }
+      if (err && err.status === 401) {
+        parts.push('原因：Token 无效或已过期。');
+      }
+      showTokenModal(parts.join('\n'));
+      try {
+        const lines = await diagnose();
+        if (lines.length) tokenHint.textContent = [...parts, '— 诊断 —', ...lines].join('\n');
+      } catch (e) {}
+    }
     document.getElementById('tokenCancel').addEventListener('click', () => tokenModal.classList.remove('open'));
     document.getElementById('tokenClear').addEventListener('click', () => {
       token = '';
@@ -596,12 +663,8 @@
           await pushNow();
         }
       } catch (err) {
-        if (String(err.message) === 'auth') {
-          setSync('error', 'Token 无效或过期');
-          showTokenModal('该 Token 无法访问此仓库，请确认它有 Contents 读写权限');
-        } else {
-          setSync('error', '连接失败，点击重试');
-        }
+        setSync('error', '连接失败，点击重试');
+        openTokenModalWithError(err);
       }
     });
     syncBadge.addEventListener('click', () => {
