@@ -30,6 +30,8 @@
       padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line);
     }
     .topbar h1 { margin: 0; font-size: 17px; font-weight: 600; }
+    .topbar .hint { margin-left: auto; }
+    .topbar .topbar-actions { margin-left: 12px; }
     .meta { color: var(--muted); font-size: 12px; }
     .topbar-actions { margin-left: auto; display: flex; gap: 8px; }
     .main { padding: 16px 24px 40px; }
@@ -186,6 +188,7 @@
 
   <header class="topbar">
     <h1>排线明细</h1>
+    <span class="hint">拖行首 ⠿ 可调顺序（多选时整组移动），拖到线体胶囊上可改线体；按住已选行上下的文本拖动可框选，Ctrl+Z 撤回，右键取消多选</span>
     <div class="topbar-actions">
       <span class="sync-badge" id="syncBadge" title="点击查看/设置云端存储 Token"><span class="dot-state"></span><span id="syncText">云同步未启用</span></span>
     </div>
@@ -207,7 +210,6 @@
     <div class="line-bar">
       <span class="line-label">线体</span>
       <div class="pill-group" id="linePills"></div>
-      <span class="hint">拖行首 ⠿ 可调顺序（多选时整组移动），拖到线体胶囊上可改线体；按住已选行上下的文本拖动可框选，Ctrl+Z 撤回，右键取消多选</span>
     </div>
 
     <div class="table-wrap">
