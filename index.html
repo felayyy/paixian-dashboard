@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>排线明细</title>
   <link rel="icon" href="data:,">
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="data.js"></script>
   <style>
     :root {
@@ -187,11 +186,8 @@
 
   <header class="topbar">
     <h1>排线明细</h1>
-    <span class="meta" id="meta"></span>
     <div class="topbar-actions">
       <span class="sync-badge" id="syncBadge" title="点击查看/设置云端存储 Token"><span class="dot-state"></span><span id="syncText">云同步未启用</span></span>
-      <button id="exportExcelBtn" class="primary">导出 Excel</button>
-      <button id="exportBtn">导出当前视图 CSV</button>
     </div>
   </header>
 
@@ -706,9 +702,10 @@
 
     const metaEl = document.getElementById('meta');
     const refreshMeta = () => {
+      if (!metaEl) return;
       metaEl.textContent = `生成 ${D.generatedAt} · 排产区间 ${D.planRange[0]} ~ ${D.planRange[1]} · 共 ${fmt.format(rows.length)} 条 · 源表 ${D.sourceFile}`;
     };
-    metaEl.title = `尾数明细：${D.sourceFiles.tail}\n计划导出：${D.sourceFiles.plan}`;
+    if (metaEl) metaEl.title = `尾数明细：${D.sourceFiles.tail}\n计划导出：${D.sourceFiles.plan}`;
 
     const pageSize = 50;
     let page = 1;
@@ -737,9 +734,6 @@
       renderLinePills();
       applyFilter();
     });
-
-    const exportHead = ['预计生产时间','物料齐套时间','线体','订单号','成品编码','客户','品类','规格','款号','框条型号','订单量','排产量','完工量','尾数','线工时','数据来源'];
-    const exportRow = r => [r.date, r.readyTime, r.line, r.order, r.sku, r.customer, r.category, r.spec, r.style, r.frame, r.orderQty, r.planQty, r.doneQty, r.tailQty, r.hours, r.source];
 
     function refreshStatus() {
       refreshMeta();
@@ -1089,22 +1083,6 @@
       if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       e.preventDefault();
       undoStep();
-    });
-
-    /* ---------- 导出 ---------- */
-    document.getElementById('exportExcelBtn').addEventListener('click', () => {
-      if (typeof XLSX === 'undefined') { alert('Excel 导出组件未加载，请改用 CSV 导出'); return; }
-      const ws = XLSX.utils.aoa_to_sheet([exportHead, ...rows.map(exportRow)]);
-      ws['!cols'] = exportHead.map((h, i) => ({ wch: i === 1 ? 20 : i === 2 ? 10 : i === 8 ? 30 : 14 }));
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, '排线明细');
-      XLSX.writeFile(wb, '排线明细_编辑后.xlsx');
-    });
-    document.getElementById('exportBtn').addEventListener('click', () => {
-      const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-      const csv = '\uFEFF' + [exportHead, ...filtered.map(exportRow)].map(row => row.map(q).join(',')).join('\n');
-      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-      const a = document.createElement('a'); a.href = url; a.download = '排线明细_当前视图.csv'; a.click(); URL.revokeObjectURL(url);
     });
 
     renderLinePills();
