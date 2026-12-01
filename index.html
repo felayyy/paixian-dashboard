@@ -727,7 +727,7 @@
     const categoryFilter = document.getElementById('categoryFilter');
     const linePills = document.getElementById('linePills');
     const tbody = document.getElementById('tbody');
-    const lineOptions = Array.from({ length: 10 }, (_, i) => 301 + i);
+    const lineOptions = Array.from({ length: 13 }, (_, i) => 300 + i);
     let activeLine = '';
     uniq('source').forEach(v => sourceFilter.add(new Option(v, v)));
     uniq('category').forEach(v => categoryFilter.add(new Option(v, v)));
