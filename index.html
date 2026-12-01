@@ -109,25 +109,8 @@
     .cell-input:hover { border-color: #d6dae0; background: #fff; }
     .cell-input:focus { border-color: var(--blue); background: #fff; }
     .num-input { width: 88px; text-align: right; }
-    .time-cell { display: inline-flex; align-items: center; gap: 2px; }
-    .time-input { width: 86px; }
+    .time-input { width: 104px; }
     .time-input::placeholder { color: #b6bcc4; }
-    .pick-btn {
-      height: 22px; width: 20px; padding: 0; font-size: 11px; line-height: 1;
-      color: var(--muted); border-color: transparent; background: transparent;
-    }
-    .pick-btn:hover { border-color: #d6dae0; background: #fff; color: var(--ink); }
-    .time-pop {
-      position: fixed; z-index: 99; display: none;
-      background: #fff; border: 1px solid var(--line); border-radius: 8px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, .12); padding: 10px;
-      font-size: 12.5px;
-    }
-    .time-pop.open { display: block; }
-    .time-pop .row { display: flex; align-items: center; gap: 6px; }
-    .time-pop select { height: 28px; padding: 2px 4px; font-size: 12.5px; }
-    .time-pop .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
-    .time-pop .actions button { height: 26px; padding: 0 10px; font-size: 12px; }
     .src { color: var(--muted); font-size: 12px; }
     .empty-row td { text-align: center; color: var(--muted); padding: 40px; }
     .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; color: var(--muted); font-size: 12px; }
@@ -188,26 +171,17 @@
     </div>
   </main>
 
-  <div class="time-pop" id="timePop">
-    <div class="row">
-      <select id="tpMonth"></select><span>月</span>
-      <select id="tpDay"></select><span>日</span>
-    </div>
-    <div class="row" style="margin-top:6px">
-      <select id="tpHour"></select><span>时</span>
-      <select id="tpMin"></select><span>分</span>
-    </div>
-    <div class="actions">
-      <button id="tpClear">清空</button>
-      <button id="tpOk" class="primary">确定</button>
-    </div>
-  </div>
-
   <script>
     const D = window.REPORT_DATA;
     const STORAGE_KEY = 'schedule-dashboard-' + D.sourceFile + '-' + D.generatedAt;
-    const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: '' }));
-    const hydrate = r => ({ ...r, readyTime: r.readyTime || '', seq: Number(r.seq) || 0 });
+    // 物料齐套时间默认取当天（月-日），具体时间留空
+    const todayMD = (() => {
+      const d = new Date();
+      return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    })();
+    const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: todayMD }));
+    // 旧数据缺少该字段时补当天；用户清空后的空值保留
+    const hydrate = r => ({ ...r, readyTime: r.readyTime == null ? todayMD : r.readyTime, seq: Number(r.seq) || 0 });
     function loadState() {
       try {
         const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -323,10 +297,7 @@
           </td>
           <td>${esc(r.date)}</td>
           <td>
-            <span class="time-cell">
-              <input class="cell-input time-input" type="text" inputmode="numeric" maxlength="11" placeholder="月-日 时:分" data-act="ready" data-seq="${r.seq}" value="${esc(r.readyTime)}">
-              <button class="pick-btn" data-act="pick" data-seq="${r.seq}" title="选择时间">▾</button>
-            </span>
+            <input class="cell-input time-input" type="text" inputmode="numeric" maxlength="11" placeholder="月-日 时:分" data-act="ready" data-seq="${r.seq}" value="${esc(r.readyTime)}">
           </td>
           <td>${esc(r.line)}</td>
           <td>${esc(r.order)}</td>
@@ -431,8 +402,8 @@
       deleteSeqs([Number(btn.dataset.seq)]);
     });
 
-    /* ---------- 物料齐套时间：手动输入 + 点击选择 ---------- */
-    // 只录入“月日时分”，自动补 - 和 :
+    /* ---------- 物料齐套时间：直接在单元格输入 ---------- */
+    // 只录入“月日时分”，自动补 - 和 :；可只填月-日，时间留空
     function normalizeReady(raw) {
       const d = String(raw || '').replace(/\D/g, '').slice(0, 8);
       if (!d) return '';
@@ -446,82 +417,6 @@
       if (mi) out += ':' + mi;
       return out;
     }
-
-    const timePop = document.getElementById('timePop');
-    const tpMonth = document.getElementById('tpMonth');
-    const tpDay = document.getElementById('tpDay');
-    const tpHour = document.getElementById('tpHour');
-    const tpMin = document.getElementById('tpMin');
-    const pad = n => String(n).padStart(2, '0');
-    for (let m = 1; m <= 12; m++) tpMonth.add(new Option(pad(m), pad(m)));
-    for (let h = 0; h <= 23; h++) tpHour.add(new Option(pad(h), pad(h)));
-    for (let mi = 0; mi <= 59; mi++) tpMin.add(new Option(pad(mi), pad(mi)));
-    function fillDays() {
-      const days = new Date(2024, Number(tpMonth.value), 0).getDate(); // 闰年取最大天数
-      const keep = tpDay.value;
-      tpDay.innerHTML = '';
-      for (let d = 1; d <= days; d++) tpDay.add(new Option(pad(d), pad(d)));
-      if (keep && Number(keep) <= days) tpDay.value = keep;
-    }
-    tpMonth.addEventListener('change', fillDays);
-    fillDays();
-
-    let popSeq = null;
-    function openTimePop(seq, anchor) {
-      const r = rows.find(x => x.seq === seq);
-      if (!r) return;
-      popSeq = seq;
-      const m = /^(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})$/.exec(r.readyTime || '');
-      const now = new Date();
-      tpMonth.value = m ? pad(Math.min(12, Number(m[1]))) : pad(now.getMonth() + 1);
-      fillDays();
-      tpDay.value = m ? pad(Math.min(Number(tpDay.options.length), Number(m[2]))) : pad(now.getDate());
-      tpHour.value = m ? pad(Math.min(23, Number(m[3]))) : pad(now.getHours());
-      tpMin.value = m ? pad(Math.min(59, Number(m[4]))) : pad(now.getMinutes());
-      timePop.classList.add('open');
-      const rect = anchor.getBoundingClientRect();
-      const w = timePop.offsetWidth, h = timePop.offsetHeight;
-      let left = rect.left;
-      let top = rect.bottom + 4;
-      if (left + w > window.innerWidth - 8) left = window.innerWidth - w - 8;
-      if (top + h > window.innerHeight - 8) top = rect.top - h - 4;
-      timePop.style.left = Math.max(8, left) + 'px';
-      timePop.style.top = Math.max(8, top) + 'px';
-    }
-    function closeTimePop() {
-      timePop.classList.remove('open');
-      popSeq = null;
-    }
-    function applyTimePop(value) {
-      const r = rows.find(x => x.seq === popSeq);
-      if (!r) return;
-      snapshot();
-      r.readyTime = value;
-      saveState();
-      const input = tbody.querySelector(`input[data-act="ready"][data-seq="${popSeq}"]`);
-      if (input) input.value = value;
-      closeTimePop();
-    }
-    document.getElementById('tpOk').addEventListener('click', () => {
-      applyTimePop(`${tpMonth.value}-${tpDay.value} ${tpHour.value}:${tpMin.value}`);
-    });
-    document.getElementById('tpClear').addEventListener('click', () => applyTimePop(''));
-    document.addEventListener('mousedown', e => {
-      if (!timePop.classList.contains('open')) return;
-      if (timePop.contains(e.target) || e.target.closest('button[data-act="pick"]')) return;
-      closeTimePop();
-    });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && timePop.classList.contains('open')) closeTimePop();
-    });
-
-    tbody.addEventListener('click', e => {
-      const pick = e.target.closest('button[data-act="pick"]');
-      if (!pick) return;
-      e.stopPropagation();
-      if (timePop.classList.contains('open') && popSeq === Number(pick.dataset.seq)) { closeTimePop(); return; }
-      openTimePop(Number(pick.dataset.seq), pick);
-    });
 
     tbody.addEventListener('input', e => {
       if (e.target.dataset.act !== 'ready') return;
