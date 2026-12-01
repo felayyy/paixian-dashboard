@@ -228,6 +228,12 @@
 
     <div class="pager">
       <span id="pageInfo"></span>
+      <select id="pageSizeSel" title="每页显示条数">
+        <option value="20">20 条/页</option>
+        <option value="50">50 条/页</option>
+        <option value="100" selected>100 条/页</option>
+        <option value="200">200 条/页</option>
+      </select>
       <button id="prevBtn">上一页</button>
       <button id="nextBtn">下一页</button>
     </div>
@@ -709,7 +715,9 @@
     };
     if (metaEl) metaEl.title = `尾数明细：${D.sourceFiles.tail}\n计划导出：${D.sourceFiles.plan}`;
 
-    const pageSize = 50;
+    const PAGE_SIZE_KEY = 'schedule-dashboard-page-size';
+    let pageSize = Number(localStorage.getItem(PAGE_SIZE_KEY)) || 100;
+    if (![20, 50, 100, 200].includes(pageSize)) pageSize = 100;
     let page = 1;
     let filtered = rows.slice();
     let selected = new Set();
@@ -835,6 +843,15 @@
     });
     document.getElementById('prevBtn').addEventListener('click', () => { if (page > 1) { page--; renderTable(); } });
     document.getElementById('nextBtn').addEventListener('click', () => { if (page * pageSize < filtered.length) { page++; renderTable(); } });
+
+    const pageSizeSel = document.getElementById('pageSizeSel');
+    pageSizeSel.value = String(pageSize);
+    pageSizeSel.addEventListener('change', () => {
+      pageSize = Number(pageSizeSel.value) || 100;
+      localStorage.setItem(PAGE_SIZE_KEY, String(pageSize));
+      page = 1;
+      renderTable();
+    });
 
     document.getElementById('allChk').addEventListener('change', e => {
       const seqs = visibleSeqs();
