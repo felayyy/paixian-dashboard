@@ -92,6 +92,36 @@
     .gate-remember input { height: 13px; width: 13px; margin: 0; accent-color: var(--blue); }
     .gate-card button { width: 100%; height: 34px; }
     .gate-error { min-height: 16px; margin-top: 10px; color: #b42318; font-size: 12px; }
+    /* 云同步状态 */
+    .sync-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 26px; padding: 0 10px; border-radius: 999px;
+      border: 1px solid var(--line); background: #fff;
+      color: var(--muted); font-size: 12px; cursor: pointer;
+    }
+    .sync-badge:hover { border-color: #b9bfc7; color: var(--ink); }
+    .sync-badge .dot-state { width: 7px; height: 7px; border-radius: 50%; background: #c8cdd4; }
+    .sync-badge.ok .dot-state { background: #16a34a; }
+    .sync-badge.busy .dot-state { background: #f59e0b; }
+    .sync-badge.error .dot-state { background: #dc2626; }
+    .modal {
+      position: fixed; inset: 0; z-index: 1000; display: none;
+      align-items: center; justify-content: center; background: rgba(15, 23, 42, .35);
+    }
+    .modal.open { display: flex; }
+    .modal-card {
+      width: 420px; padding: 22px; background: #fff; border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, .18); font-size: 13px;
+    }
+    .modal-card h3 { margin: 0 0 8px; font-size: 15px; }
+    .modal-card p { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .modal-card textarea {
+      width: 100%; height: 78px; padding: 8px; resize: vertical;
+      border: 1px solid #d6dae0; border-radius: 6px; font: 12px/1.5 Consolas, monospace;
+    }
+    .modal-card textarea:focus { outline: none; border-color: var(--blue); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .modal-hint { min-height: 16px; margin-top: 8px; font-size: 12px; color: #b42318; }
     .table-wrap {
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
       overflow: auto; max-height: calc(100vh - 240px);
@@ -159,6 +189,7 @@
     <h1>排线明细</h1>
     <span class="meta" id="meta"></span>
     <div class="topbar-actions">
+      <span class="sync-badge" id="syncBadge" title="点击查看/设置云端存储 Token"><span class="dot-state"></span><span id="syncText">云同步未启用</span></span>
       <button id="exportExcelBtn" class="primary">导出 Excel</button>
       <button id="exportBtn">导出当前视图 CSV</button>
     </div>
@@ -170,13 +201,13 @@
       <select id="sourceFilter"><option value="">全部来源</option></select>
       <select id="categoryFilter"><option value="">全部品类</option></select>
       <button id="resetBtn">重置筛选</button>
+      <button id="pullBtn" title="从云端读取最新保存的排线计划">载入云端最新</button>
       <span class="spacer"></span>
       <span class="status" id="editStatus"></span>
       <button id="delSelBtn" class="del-sel-btn" disabled>删除选中</button>
       <button id="undoBtn">撤销删除</button>
       <button id="restoreBtn">恢复全部</button>
     </div>
-
     <div class="line-bar">
       <span class="line-label">线体</span>
       <div class="pill-group" id="linePills"></div>
@@ -203,6 +234,21 @@
       <button id="nextBtn">下一页</button>
     </div>
   </main>
+
+  <div class="modal" id="tokenModal">
+    <div class="modal-card">
+      <h3>云端存储设置</h3>
+      <p>排线结果保存在私有仓库 <b id="repoName"></b> 的 <code>plan.json</code>。<br>
+        请粘贴一个只对该仓库有 Contents 读写权限的 GitHub Token，保存后所有输入同一口令的同事看到的是同一份计划。</p>
+      <textarea id="tokenInput" placeholder="github_pat_..." spellcheck="false"></textarea>
+      <div class="modal-hint" id="tokenHint"></div>
+      <div class="modal-actions">
+        <button id="tokenClear">清除 Token</button>
+        <button id="tokenCancel">取消</button>
+        <button id="tokenSave" class="primary">保存并同步</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     /* ---------- 口令解锁：数据在 data.js 中是 AES-GCM 密文 ---------- */
@@ -293,7 +339,276 @@
     const initial = loadState();
     let rows = initial.rows;
     let deletedRows = initial.deletedRows;
-    const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows, deletedRows }));
+    const saveState = () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows, deletedRows }));
+      schedulePush();
+    };
+
+    /* ---------- 云端同步：私有仓库 plan.json ---------- */
+    const SYNC = { owner: 'felayyy', repo: 'paixian-plan-data', branch: 'main', path: 'plan.json' };
+    const TOKEN_KEY = 'schedule-dashboard-token';
+    const BASE_ID = D.sourceFile + '|' + D.generatedAt;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+
+    const toB64 = str => {
+      const bytes = encoder.encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    };
+    const fromB64 = b64 => {
+      const bin = atob(String(b64).replace(/\s/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return decoder.decode(bytes);
+    };
+
+    let token = '';
+    try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+    let remoteSha = null;
+    let pushTimer = null;
+    let pushing = false;
+    let dirtyAgain = false;
+
+    const syncBadge = document.getElementById('syncBadge');
+    const syncText = document.getElementById('syncText');
+    const pullBtn = document.getElementById('pullBtn');
+
+    function setSync(state, text) {
+      syncBadge.classList.remove('ok', 'busy', 'error');
+      if (state) syncBadge.classList.add(state);
+      syncText.textContent = text;
+    }
+
+    function ghHeaders() {
+      return {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28'
+      };
+    }
+
+    async function ghRead() {
+      const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}?ref=${SYNC.branch}`;
+      const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+      if (res.status === 404) { remoteSha = null; return null; }
+      if (res.status === 401 || res.status === 403) throw new Error('auth');
+      if (!res.ok) throw new Error('read ' + res.status);
+      const data = await res.json();
+      remoteSha = data.sha;
+      if (!data.content) return null;
+      try { return JSON.parse(fromB64(data.content)); } catch (e) { return null; }
+    }
+
+    function payloadNow() {
+      return {
+        base: BASE_ID,
+        planRange: D.planRange,
+        sourceFile: D.sourceFile,
+        updatedAt: new Date().toISOString(),
+        rows,
+        deletedRows
+      };
+    }
+
+    async function ghWrite(payload, message) {
+      const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}`;
+      const body = {
+        message,
+        content: toB64(JSON.stringify(payload)),
+        branch: SYNC.branch
+      };
+      if (remoteSha) body.sha = remoteSha;
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.status === 409 || res.status === 422) {
+        // 别人先写入了，取最新 sha 后重试（后写覆盖）
+        await ghRead();
+        const retryBody = { ...body, sha: remoteSha };
+        const res2 = await fetch(url, {
+          method: 'PUT',
+          headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify(retryBody)
+        });
+        if (!res2.ok) throw new Error('write ' + res2.status);
+        const j2 = await res2.json();
+        remoteSha = j2.content.sha;
+        return;
+      }
+      if (res.status === 401 || res.status === 403) throw new Error('auth');
+      if (!res.ok) throw new Error('write ' + res.status);
+      const j = await res.json();
+      remoteSha = j.content.sha;
+    }
+
+    async function pushNow() {
+      if (!token) return;
+      if (pushing) { dirtyAgain = true; return; }
+      pushing = true;
+      dirtyAgain = false;
+      setSync('busy', '正在保存…');
+      try {
+        const payload = payloadNow();
+        const range = D.planRange[0] === D.planRange[1] ? D.planRange[0] : `${D.planRange[0]} 至 ${D.planRange[1]}`;
+        await ghWrite(payload, `plan: ${range} ${new Date().toLocaleString('zh-CN')}`);
+        setSync('ok', '已保存到云端');
+      } catch (err) {
+        if (String(err.message) === 'auth') {
+          setSync('error', 'Token 无效或过期');
+          showTokenModal('Token 无效或没有该仓库的读写权限，请重新填写');
+        } else {
+          setSync('error', '保存失败（有未保存的修改）');
+        }
+      } finally {
+        pushing = false;
+        if (dirtyAgain) schedulePush();
+      }
+    }
+
+    function schedulePush() {
+      if (!token) return;
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(pushNow, 900);
+    }
+
+    async function pullRemote(force) {
+      if (!token) return;
+      try {
+        const remote = await ghRead();
+        if (!remote) { setSync('ok', '云端暂无记录'); return; }
+        if (remote.base !== BASE_ID) {
+          // 数据已换新批次：只在用户主动点「载入云端最新」时才询问是否沿用
+          if (force) {
+            setSync('ok', '新批次未保存');
+            offerCarryOver(remote);
+          } else {
+            setSync('ok', '有上一批次可沿用的计划');
+          }
+          pullBtn.hidden = false;
+          return;
+        }
+        if (!force && remote.updatedAt && remote.updatedAt === payloadNow().updatedAt) return;
+        applyRemoteState(remote);
+        setSync('ok', '已载入云端计划');
+        pullBtn.hidden = true;
+      } catch (err) {
+        if (String(err.message) === 'auth') setSync('error', 'Token 无效或过期');
+        else setSync('error', '读取失败');
+      }
+    }
+
+    // 换批次时：把上一份的排序/线体/齐套时间/删除，按订单号+成品编码映射到新数据上
+    function offerCarryOver(remote) {
+      const prevDate = (remote.base || '').split('|')[1] || '上一批';
+      if (!confirm(`云端保存的是上一批次（${prevDate}）的排线结果。\n是否沿用它的调整（排序、线体、齐套时间、删除）到当前数据？`)) return;
+      const key = r => String(r.order || '') + '|' + String(r.sku || '');
+      const prev = new Map();
+      (remote.rows || []).forEach((r, i) => prev.set(key(r), { ...r, order: i }));
+      const removed = new Set((remote.deletedRows || []).map(key));
+      const kept = [];
+      const dropped = [];
+      rows.forEach(r => {
+        const k = key(r);
+        if (removed.has(k)) { dropped.push(r); return; }
+        const p = prev.get(k);
+        if (p) {
+          r.line = p.line;
+          r.readyTime = p.readyTime;
+        }
+        kept.push(r);
+      });
+      // 按上一份的顺序重排，找不到的保持原相对顺序排在后面
+      const orderMap = new Map();
+      (remote.rows || []).forEach((r, i) => orderMap.set(key(r), i));
+      kept.sort((a, b) => {
+        const oa = orderMap.has(key(a)) ? orderMap.get(key(a)) : 1e9;
+        const ob = orderMap.has(key(b)) ? orderMap.get(key(b)) : 1e9;
+        return oa - ob || a.seq - b.seq;
+      });
+      rows = kept;
+      deletedRows = dropped;
+      history.length = 0;
+      selected.clear();
+      applyFilter(false);
+      flash(`已沿用上批调整：保留 ${kept.length} 条，删除 ${dropped.length} 条`);
+      saveState();
+    }
+
+    function applyRemoteState(remote) {
+      rows = (remote.rows || []).map(hydrate);
+      deletedRows = (remote.deletedRows || []).map(hydrate);
+      history.length = 0;
+      selected.clear();
+      lastChkIdx = -1;
+      rebuildFilterOptions();
+      applyFilter(false);
+      flash('已载入云端最新计划');
+    }
+
+    function rebuildFilterOptions() {
+      const src = sourceFilter.value, cat = categoryFilter.value;
+      sourceFilter.length = 1;
+      categoryFilter.length = 1;
+      uniq('source').forEach(v => sourceFilter.add(new Option(v, v)));
+      uniq('category').forEach(v => categoryFilter.add(new Option(v, v)));
+      sourceFilter.value = src;
+      categoryFilter.value = cat;
+    }
+
+    /* 云端 Token 设置弹窗 */
+    const tokenModal = document.getElementById('tokenModal');
+    const tokenInput = document.getElementById('tokenInput');
+    const tokenHint = document.getElementById('tokenHint');
+    document.getElementById('repoName').textContent = `${SYNC.owner}/${SYNC.repo}`;
+
+    function showTokenModal(hint) {
+      tokenInput.value = token;
+      tokenHint.textContent = hint || '';
+      tokenModal.classList.add('open');
+      tokenInput.focus();
+    }
+    document.getElementById('tokenCancel').addEventListener('click', () => tokenModal.classList.remove('open'));
+    document.getElementById('tokenClear').addEventListener('click', () => {
+      token = '';
+      try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+      tokenModal.classList.remove('open');
+      setSync('', '云同步未启用');
+      pullBtn.hidden = true;
+    });
+    document.getElementById('tokenSave').addEventListener('click', async () => {
+      const v = tokenInput.value.trim();
+      if (!v) { tokenHint.textContent = '请粘贴 Token'; return; }
+      token = v;
+      try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {}
+      tokenHint.textContent = '';
+      tokenModal.classList.remove('open');
+      setSync('busy', '正在连接…');
+      try {
+        const remote = await ghRead();
+        if (remote && remote.base === BASE_ID) {
+          applyRemoteState(remote);
+          setSync('ok', '已载入云端计划');
+        } else {
+          await pushNow();
+        }
+      } catch (err) {
+        if (String(err.message) === 'auth') {
+          setSync('error', 'Token 无效或过期');
+          showTokenModal('该 Token 无法访问此仓库，请确认它有 Contents 读写权限');
+        } else {
+          setSync('error', '连接失败，点击重试');
+        }
+      }
+    });
+    syncBadge.addEventListener('click', () => {
+      if (token && syncBadge.classList.contains('error')) { pushNow(); return; }
+      showTokenModal('');
+    });
+    pullBtn.addEventListener('click', () => pullRemote(true));
 
     /* ---------- 操作历史（Ctrl+Z 撤回） ---------- */
     const history = [];
@@ -732,6 +1047,13 @@
     renderLinePills();
     refreshMeta();
     renderTable();
+
+    // 启动云同步：有 Token 则先读云端，没有再考虑本地缓存
+    pullBtn.hidden = !token;
+    if (token) {
+      setSync('busy', '正在读取云端…');
+      pullRemote(false);
+    }
     }
   </script>
 </body>
