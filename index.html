@@ -70,6 +70,28 @@
     .pill-btn.active { background: #1f2328; border-color: #1f2328; color: #fff; }
     .pill-btn.droptarget { border-color: var(--blue); background: #eef4ff; color: var(--blue); }
     .hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+    /* 口令门 */
+    .gate {
+      position: fixed; inset: 0; z-index: 999;
+      display: flex; align-items: center; justify-content: center;
+      background: #f5f6f8;
+    }
+    .gate.hidden { display: none; }
+    .gate-card {
+      width: 320px; padding: 26px 24px; background: #fff;
+      border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, .08);
+    }
+    .gate-card h2 { margin: 0 0 6px; font-size: 16px; }
+    .gate-sub { margin: 0 0 16px; color: var(--muted); font-size: 12px; }
+    .gate-card input[type="password"] { width: 100%; height: 34px; }
+    .gate-remember {
+      display: flex; align-items: center; gap: 6px;
+      margin: 10px 0 14px; color: var(--muted); font-size: 12px;
+    }
+    .gate-remember input { height: 13px; width: 13px; margin: 0; accent-color: var(--blue); }
+    .gate-card button { width: 100%; height: 34px; }
+    .gate-error { min-height: 16px; margin-top: 10px; color: #b42318; font-size: 12px; }
     .table-wrap {
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
       overflow: auto; max-height: calc(100vh - 240px);
@@ -122,6 +144,17 @@
   </style>
 </head>
 <body>
+  <div class="gate" id="gate">
+    <form class="gate-card" id="gateForm">
+      <h2>排线明细</h2>
+      <p class="gate-sub">请输入访问口令</p>
+      <input type="password" id="gatePwd" placeholder="口令" autocomplete="current-password">
+      <label class="gate-remember"><input type="checkbox" id="gateRemember">记住口令（14 天内免输入）</label>
+      <button type="submit" class="primary">进入</button>
+      <div class="gate-error" id="gateError"></div>
+    </form>
+  </div>
+
   <header class="topbar">
     <h1>排线明细</h1>
     <span class="meta" id="meta"></span>
@@ -172,7 +205,73 @@
   </main>
 
   <script>
-    const D = window.REPORT_DATA;
+    /* ---------- 口令解锁：数据在 data.js 中是 AES-GCM 密文 ---------- */
+    const ENC = window.ENC_DATA;
+    const REMEMBER_KEY = 'schedule-dashboard-pwd';
+    const REMEMBER_DAYS = 14;
+    const gateEl = document.getElementById('gate');
+    const gateForm = document.getElementById('gateForm');
+    const gatePwd = document.getElementById('gatePwd');
+    const gateError = document.getElementById('gateError');
+    const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+    async function decryptData(password) {
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password),
+        { name: 'PBKDF2' }, false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: b64(ENC.salt), iterations: ENC.iter, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      const plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: b64(ENC.iv) }, key, b64(ENC.data));
+      return JSON.parse(new TextDecoder().decode(plain));
+    }
+
+    function rememberPwd(pwd) {
+      try {
+        localStorage.setItem(REMEMBER_KEY, JSON.stringify({ p: pwd, exp: Date.now() + REMEMBER_DAYS * 864e5 }));
+      } catch (e) {}
+    }
+    function readRememberedPwd() {
+      try {
+        const s = JSON.parse(localStorage.getItem(REMEMBER_KEY));
+        if (s && s.p && s.exp > Date.now()) return s.p;
+      } catch (e) {}
+      return '';
+    }
+    function clearRememberedPwd() {
+      try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {}
+    }
+
+    async function unlock(pwd) {
+      const payload = await decryptData(pwd);
+      gateEl.classList.add('hidden');
+      bootApp(payload);
+      return true;
+    }
+
+    gateForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      gateError.textContent = '';
+      const pwd = gatePwd.value;
+      if (!pwd) { gateError.textContent = '请输入口令'; return; }
+      try {
+        await unlock(pwd);
+        if (document.getElementById('gateRemember').checked) rememberPwd(pwd);
+      } catch (err) {
+        gateError.textContent = '口令不正确';
+        clearRememberedPwd();
+      }
+    });
+
+    (async () => {
+      const saved = readRememberedPwd();
+      if (saved) {
+        try { await unlock(saved); return; } catch (e) { clearRememberedPwd(); }
+      }
+      gatePwd.focus();
+    })();
+
+    function bootApp(D) {
     const STORAGE_KEY = 'schedule-dashboard-' + D.sourceFile + '-' + D.generatedAt;
     // 物料齐套时间默认取当天（月-日），具体时间留空
     const todayMD = (() => {
@@ -633,6 +732,7 @@
     renderLinePills();
     refreshMeta();
     renderTable();
+    }
   </script>
 </body>
 </html>
