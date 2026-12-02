@@ -211,6 +211,7 @@
       <select id="categoryFilter"><option value="">全部品类</option></select>
       <button id="resetBtn">重置筛选</button>
       <button id="pullBtn" title="从云端读取最新保存的排线计划">载入云端最新</button>
+      <button id="exportBtn" title="按当前筛选与排序导出 Excel">导出 Excel</button>
       <span class="spacer"></span>
       <span class="sel-sum" id="selSum" hidden></span>
       <span class="status" id="editStatus"></span>
@@ -896,6 +897,199 @@
       page = 1;
       renderTable();
     });
+
+    /* ---------- 导出 Excel（不依赖第三方库，直接生成 .xlsx） ---------- */
+    const EXPORT_COLS = [
+      { title: '预计生产时间', key: 'date', width: 15 },
+      { title: '物料齐套时间', key: 'readyTime', width: 15 },
+      { title: '线体', key: 'line', width: 8, numeric: true },
+      { title: '订单号', key: 'order', width: 20 },
+      { title: '成品编码', key: 'sku', width: 18 },
+      { title: '客户', key: 'customer', width: 20 },
+      { title: '品类', key: 'category', width: 12 },
+      { title: '规格', key: 'spec', width: 32 },
+      { title: '款号', key: 'style', width: 18 },
+      { title: '框条型号', key: 'frame', width: 18 },
+      { title: '订单量', key: 'orderQty', width: 10, numeric: true },
+      { title: '排产量', key: 'planQty', width: 10, numeric: true },
+      { title: '完工量', key: 'doneQty', width: 10, numeric: true },
+      { title: '尾数', key: 'tailQty', width: 10, numeric: true },
+      { title: '线工时(d)', key: 'hours', width: 11, numeric: true },
+      { title: '数据来源', key: 'source', width: 22 }
+    ];
+    const xmlEsc = v => String(v ?? '').replace(/[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+    const colName = i => {
+      let s = '';
+      for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+      return s;
+    };
+
+    function sheetXml(list) {
+      const out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+        '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>',
+        '<cols>' + EXPORT_COLS.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width}" customWidth="1"/>`).join('') + '</cols>',
+        '<sheetData>'];
+      out.push('<row r="1">' + EXPORT_COLS.map((c, i) =>
+        `<c r="${colName(i)}1" t="inlineStr" s="1"><is><t xml:space="preserve">${xmlEsc(c.title)}</t></is></c>`).join('') + '</row>');
+      list.forEach((r, idx) => {
+        const n = idx + 2;
+        const cells = EXPORT_COLS.map((c, i) => {
+          const ref = colName(i) + n;
+          const raw = r[c.key];
+          if (c.numeric) {
+            const num = Number(raw);
+            return Number.isFinite(num) && raw !== '' && raw != null
+              ? `<c r="${ref}"><v>${num}</v></c>`
+              : `<c r="${ref}"/>`;
+          }
+          const s = String(raw ?? '');
+          return s === '' ? `<c r="${ref}"/>`
+            : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
+        }).join('');
+        out.push(`<row r="${n}">${cells}</row>`);
+      });
+      out.push('</sheetData></worksheet>');
+      return out.join('');
+    }
+
+    const CRC_TABLE = (() => {
+      const t = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        t[n] = c >>> 0;
+      }
+      return t;
+    })();
+    const crc32 = bytes => {
+      let c = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+
+    // 以「不压缩(store)」方式打包 zip，xlsx 本质就是 zip
+    function zipStore(files) {
+      const now = new Date();
+      const time = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xffff;
+      const date = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xffff;
+      const parts = [], central = [];
+      let offset = 0;
+      files.forEach(f => {
+        const name = new TextEncoder().encode(f.name);
+        const crc = crc32(f.data);
+        const size = f.data.length;
+        const lh = new Uint8Array(30 + name.length);
+        const dv = new DataView(lh.buffer);
+        dv.setUint32(0, 0x04034b50, true);
+        dv.setUint16(4, 20, true);
+        dv.setUint16(6, 0x0800, true); // UTF-8 文件名
+        dv.setUint16(8, 0, true);
+        dv.setUint16(10, time, true);
+        dv.setUint16(12, date, true);
+        dv.setUint32(14, crc, true);
+        dv.setUint32(18, size, true);
+        dv.setUint32(22, size, true);
+        dv.setUint16(26, name.length, true);
+        lh.set(name, 30);
+        parts.push(lh, f.data);
+        central.push({ name, crc, size, offset });
+        offset += lh.length + size;
+      });
+      const cdParts = [];
+      let cdSize = 0;
+      central.forEach(c => {
+        const ch = new Uint8Array(46 + c.name.length);
+        const dv = new DataView(ch.buffer);
+        dv.setUint32(0, 0x02014b50, true);
+        dv.setUint16(4, 20, true);
+        dv.setUint16(6, 20, true);
+        dv.setUint16(8, 0x0800, true);
+        dv.setUint16(10, 0, true);
+        dv.setUint16(12, time, true);
+        dv.setUint16(14, date, true);
+        dv.setUint32(16, c.crc, true);
+        dv.setUint32(20, c.size, true);
+        dv.setUint32(24, c.size, true);
+        dv.setUint16(28, c.name.length, true);
+        dv.setUint32(42, c.offset, true);
+        ch.set(c.name, 46);
+        cdParts.push(ch);
+        cdSize += ch.length;
+      });
+      const eocd = new Uint8Array(22);
+      const dv = new DataView(eocd.buffer);
+      dv.setUint32(0, 0x06054b50, true);
+      dv.setUint16(8, central.length, true);
+      dv.setUint16(10, central.length, true);
+      dv.setUint32(12, cdSize, true);
+      dv.setUint32(16, offset, true);
+      return new Blob([...parts, ...cdParts, eocd],
+        { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+
+    function buildXlsx(list) {
+      const enc = new TextEncoder();
+      const f = (name, text) => ({ name, data: enc.encode(text) });
+      return zipStore([
+        f('[Content_Types].xml',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+          '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+          '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+          '</Types>'),
+        f('_rels/.rels',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          '</Relationships>'),
+        f('xl/workbook.xml',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+          '<sheets><sheet name="排线明细" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+        f('xl/_rels/workbook.xml.rels',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+          '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          '</Relationships>'),
+        f('xl/styles.xml',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+          '<fonts count="2"><font><sz val="11"/><name val="等线"/></font>' +
+          '<font><b/><sz val="11"/><name val="等线"/></font></fonts>' +
+          '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+          '<borders count="1"><border/></borders>' +
+          '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+          '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+          '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+          '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+          '</styleSheet>'),
+        f('xl/worksheets/sheet1.xml', sheetXml(list))
+      ]);
+    }
+
+    function exportExcel() {
+      if (!filtered.length) { flash('当前没有可导出的数据'); return; }
+      const d = new Date();
+      const p = n => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+      const blob = buildXlsx(filtered);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `排线明细_${stamp}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      flash(`已导出 ${filtered.length} 条到 Excel`);
+    }
+    document.getElementById('exportBtn').addEventListener('click', exportExcel);
 
     document.getElementById('allChk').addEventListener('change', e => {
       const seqs = visibleSeqs();
