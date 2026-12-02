@@ -785,7 +785,7 @@
       if (selected.size > 0) {
         const totalHours = rows.reduce((a, r) => selected.has(r.seq) ? a + (Number(r.hours) || 0) : a, 0);
         sumEl.hidden = false;
-        sumEl.textContent = `已选线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(totalHours)} h`;
+        sumEl.textContent = `已选线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(totalHours)} d`;
       } else {
         sumEl.hidden = true;
       }
