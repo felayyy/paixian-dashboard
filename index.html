@@ -71,6 +71,11 @@
     .pill-btn.active { background: #1f2328; border-color: #1f2328; color: #fff; }
     .pill-btn.droptarget { border-color: var(--blue); background: #eef4ff; color: var(--blue); }
     .hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+    .sel-sum {
+      color: var(--ink); font-size: 12px; font-weight: 600;
+      padding: 3px 9px; border-radius: 999px;
+      background: #eef4ff; border: 1px solid #cfe0ff;
+    }
     /* 口令门 */
     .gate {
       position: fixed; inset: 0; z-index: 999;
@@ -188,7 +193,7 @@
 
   <header class="topbar">
     <h1>排线明细</h1>
-    <span class="hint">拖行首 ⠿ 可调顺序（多选时整组移动），拖到线体胶囊上可改线体；按住已选行上下的文本拖动可框选，Ctrl+Z 撤回，右键取消多选</span>
+    <span class="hint">拖行首 ⠿ 可调顺序（多选时整组移动），拖到线体胶囊上可改线体；按住已选行上下的文本拖动可框选，Backspace 删除选中，Ctrl+Z 撤回，右键取消多选</span>
     <div class="topbar-actions">
       <span class="sync-badge" id="syncBadge" title="点击查看/设置云端存储 Token"><span class="dot-state"></span><span id="syncText">云同步未启用</span></span>
     </div>
@@ -202,6 +207,7 @@
       <button id="resetBtn">重置筛选</button>
       <button id="pullBtn" title="从云端读取最新保存的排线计划">载入云端最新</button>
       <span class="spacer"></span>
+      <span class="sel-sum" id="selSum" hidden></span>
       <span class="status" id="editStatus"></span>
       <button id="delSelBtn" class="del-sel-btn" disabled>删除选中</button>
       <button id="undoBtn">撤销删除</button>
@@ -752,6 +758,16 @@
       document.getElementById('delSelBtn').disabled = selected.size === 0;
       document.getElementById('delSelBtn').textContent = selected.size ? `删除选中 (${selected.size})` : '删除选中';
       document.getElementById('undoBtn').disabled = deletedRows.length === 0;
+
+      // 多选时显示线工时合计
+      const sumEl = document.getElementById('selSum');
+      if (selected.size > 0) {
+        const totalHours = rows.reduce((a, r) => selected.has(r.seq) ? a + (Number(r.hours) || 0) : a, 0);
+        sumEl.hidden = false;
+        sumEl.textContent = `已选线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(totalHours)} h`;
+      } else {
+        sumEl.hidden = true;
+      }
     }
     function applyFilter(resetPage = true) {
       const s = search.value.trim().toLowerCase();
@@ -1095,13 +1111,25 @@
       flash('已取消多选');
     });
 
-    /* ---------- Ctrl+Z 撤回 ---------- */
+    /* ---------- Ctrl+Z 撤回 / Backspace 删除选中 ---------- */
+    // 只有正在编辑文字的控件才屏蔽快捷键；复选框、按钮不算
+    const isEditingText = el => !!el.closest(
+      'textarea, select, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"])'
+    );
     document.addEventListener('keydown', e => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return;
-      if (String(e.key).toLowerCase() !== 'z') return;
-      if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
-      e.preventDefault();
-      undoStep();
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') {
+        if (isEditingText(e.target)) return;
+        e.preventDefault();
+        undoStep();
+        return;
+      }
+      if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (isEditingText(e.target) || selected.size === 0) return;
+        e.preventDefault();
+        const n = selected.size;
+        deleteSeqs([...selected]);
+        flash(`已删除 ${n} 条`);
+      }
     });
 
     renderLinePills();
