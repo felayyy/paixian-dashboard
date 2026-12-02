@@ -769,6 +769,8 @@
       if (!btn) return;
       const v = btn.dataset.line;
       activeLine = String(activeLine) === v ? '' : v;
+      // 换线筛选时清空之前的多选，避免跨线批量操作
+      selected.clear();
       renderLinePills();
       applyFilter();
     });
