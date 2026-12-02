@@ -146,12 +146,12 @@ def git(*args, check=True):
     return r
 
 
-def push(commit_msg):
+def push(commit_msg, files):
     if not (SITE_DIR / ".git").exists():
         raise RuntimeError(f"{SITE_DIR} 尚未初始化 git 仓库")
-    git("add", "index.html", "data.js")
+    git("add", *files)
     if not git("status", "--porcelain").stdout.strip():
-        log("data.js 无变化，跳过提交")
+        log("文件无变化，跳过提交")
         return False
     git("commit", "-m", commit_msg)
     git("push", "origin", "HEAD")
@@ -211,9 +211,20 @@ def main():
     out.write_text(js, encoding="utf-8")
     log(f"已生成加密 data.js：{len(payload['rows'])} 条，排产区间 {payload['planRange'][0]} ~ {payload['planRange'][1]}")
 
+    # 明文版本标记：页面靠它判断线上数据是否已换新（不含任何业务数据）
+    ver = {
+        "generatedAt": payload["generatedAt"],
+        "sourceFile": payload["sourceFile"],
+        "planRange": payload["planRange"],
+        "rows": len(payload["rows"]),
+    }
+    (SITE_DIR / "version.json").write_text(
+        json.dumps(ver, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
     if args.no_push:
         return 0
-    push(f"data: 更新排线明细 {payload['planRange'][0]} ~ {payload['planRange'][1]}")
+    push(f"data: 更新排线明细 {payload['planRange'][0]} ~ {payload['planRange'][1]}",
+         ["data.js", "version.json"])
     return 0
 
 

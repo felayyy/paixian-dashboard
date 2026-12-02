@@ -76,6 +76,11 @@
       padding: 3px 9px; border-radius: 999px;
       background: #eef4ff; border: 1px solid #cfe0ff;
     }
+    .day-note {
+      margin-bottom: 12px; padding: 10px 14px; border-radius: 8px;
+      background: #fff8e6; border: 1px solid #fde68a; color: #92400e;
+      font-size: 12.5px; line-height: 1.7;
+    }
     /* 口令门 */
     .gate {
       position: fixed; inset: 0; z-index: 999;
@@ -218,6 +223,8 @@
       <div class="pill-group" id="linePills"></div>
     </div>
 
+    <div class="day-note" id="dayNote" hidden></div>
+
     <div class="table-wrap">
       <table>
         <thead>
@@ -334,10 +341,23 @@
       const d = new Date();
       return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     })();
+
+    /* ---------- 数据有效期：生成次日 08:00 失效 ---------- */
+    const expiryOf = stamp => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(stamp || ''));
+      if (!m) return Infinity;
+      const d = new Date(+m[1], +m[2] - 1, +m[3], 8, 0, 0, 0);
+      d.setDate(d.getDate() + 1);
+      return d.getTime();
+    };
+    let expiryAt = expiryOf(D.generatedAt);
+    let expired = Date.now() >= expiryAt;
+
     const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: todayMD }));
     // 旧数据缺少该字段时补当天；用户清空后的空值保留
     const hydrate = r => ({ ...r, readyTime: r.readyTime == null ? todayMD : r.readyTime, seq: Number(r.seq) || 0 });
     function loadState() {
+      if (expired) return { rows: [], deletedRows: [] };
       try {
         const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
         if (s && Array.isArray(s.rows) && Array.isArray(s.deletedRows)) {
@@ -350,6 +370,7 @@
     let rows = initial.rows;
     let deletedRows = initial.deletedRows;
     const saveState = () => {
+      if (expired) return;
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows, deletedRows }));
       schedulePush();
     };
@@ -811,7 +832,11 @@
           <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
           <td class="src">${esc(r.source)}</td>
           <td><button class="del-btn" data-act="delete" data-seq="${r.seq}">删除</button></td>
-        </tr>`).join('') : '<tr class="empty-row"><td colspan="18">当前筛选条件下没有数据</td></tr>';
+        </tr>`).join('') : `<tr class="empty-row"><td colspan="18">${
+          expired
+            ? '今日计划尚未生成（每天约 15:30 产出），页面会自动刷新加载新数据'
+            : '当前筛选条件下没有数据'
+        }</td></tr>`;
       const end = Math.min(start + pageSize, filtered.length);
       document.getElementById('pageInfo').textContent = `共 ${fmt.format(filtered.length)} 条，当前 ${filtered.length ? start + 1 : 0}-${end}`;
       document.getElementById('prevBtn').disabled = page <= 1;
@@ -1136,11 +1161,62 @@
     refreshMeta();
     renderTable();
 
+    // 数据过期时给出明确说明
+    const dayNote = document.getElementById('dayNote');
+    if (expired) {
+      dayNote.hidden = false;
+      dayNote.textContent = `上一批计划已于今日 08:00 清空（原数据生成于 ${D.generatedAt}）。今日计划每天约 15:30 产出，页面会自动刷新载入，无需手动操作。`;
+    }
+
     // 启动云同步：有 Token 则先读云端，没有再考虑本地缓存
     pullBtn.hidden = !token;
     if (token) {
       setSync('busy', '正在读取云端…');
       pullRemote(false);
+    }
+
+    /* ---------- 每日刷新：数据换了版本自动重载 ---------- */
+    // 当前页面用的这版数据标识；与线上 data.js 不一致说明定时任务已产出新数据
+    const currentBase = BASE_ID;
+    let reloading = false;
+
+    async function checkForNewData() {
+      if (reloading) return;
+      // 到达失效时间而页面还开着：清空展示
+      if (!expired && Date.now() >= expiryAt) {
+        expired = true;
+        rows = [];
+        deletedRows = [];
+        selected.clear();
+        history.length = 0;
+        applyFilter(false);
+        flash('已到数据有效期，计划清空，等待今日新数据');
+        dayNote.hidden = false;
+        dayNote.textContent = `上一批计划已于今日 08:00 清空（原数据生成于 ${D.generatedAt}）。今日计划每天约 15:30 产出，页面会自动刷新载入，无需手动操作。`;
+      }
+      try {
+        const res = await fetch('version.json?_=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const ver = await res.json();
+        if (!ver || !ver.generatedAt) return;
+        const onlineBase = String(ver.sourceFile || '') + '|' + ver.generatedAt;
+        if (onlineBase !== currentBase) {
+          reloading = true;
+          flash('检测到今日新计划，正在加载…');
+          setTimeout(() => window.location.reload(), 600);
+        }
+      } catch (e) {}
+    }
+
+    // 每分钟检查一次；页面重新回到前台时也立即检查
+    setInterval(checkForNewData, 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForNewData();
+    });
+    // 到失效点定时清空
+    if (!expired && isFinite(expiryAt)) {
+      const wait = expiryAt - Date.now();
+      if (wait > 0 && wait < 2147483647) setTimeout(checkForNewData, wait + 1000);
     }
     }
   </script>
