@@ -132,6 +132,29 @@
     .modal-card textarea:focus { outline: none; border-color: var(--blue); }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
     .modal-hint { min-height: 16px; margin-top: 8px; font-size: 12px; color: #b42318; white-space: pre-line; line-height: 1.7; }
+    /* 已删除列表 */
+    .del-modal-card { width: 620px; max-width: calc(100vw - 24px); }
+    .del-count { color: var(--muted); font-weight: 400; font-size: 12px; }
+    .del-list {
+      max-height: 54vh; overflow: auto; margin-top: 4px;
+      border: 1px solid var(--line); border-radius: 8px;
+    }
+    .del-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 10px; border-bottom: 1px solid #f0f2f4; font-size: 12.5px;
+    }
+    .del-item:last-child { border-bottom: none; }
+    .del-item:hover { background: #fafbfc; }
+    .del-main { flex: 1 1 auto; min-width: 0; }
+    .del-title {
+      font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .del-sub {
+      color: var(--muted); font-size: 11.5px; margin-top: 3px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .del-item button { height: 26px; padding: 0 10px; font-size: 12px; flex: 0 0 auto; }
+    .del-empty { padding: 28px 12px; text-align: center; color: var(--muted); font-size: 12.5px; }
     .table-wrap {
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
       overflow: auto; max-height: calc(100vh - 240px);
@@ -344,6 +367,7 @@
       <span class="sel-sum" id="selSum" hidden></span>
       <span class="status" id="editStatus"></span>
       <button id="delSelBtn" class="del-sel-btn" disabled>删除选中</button>
+      <button id="delListBtn" disabled>已删除 (0)</button>
       <button id="undoBtn">撤销删除</button>
       <button id="restoreBtn">恢复全部</button>
     </div>
@@ -381,6 +405,18 @@
       <button id="nextBtn">下一页</button>
     </div>
   </main>
+
+  <div class="modal" id="delModal">
+    <div class="modal-card del-modal-card">
+      <h3>已删除的计划 <span class="del-count" id="delCount"></span></h3>
+      <p>这些计划已从表格中移除，可单独或全部恢复（恢复后回到原批次末尾）。</p>
+      <div class="del-list" id="delList"></div>
+      <div class="modal-actions">
+        <button id="delRestoreAll">全部恢复</button>
+        <button id="delModalClose" class="primary">关闭</button>
+      </div>
+    </div>
+  </div>
 
   <div class="modal" id="tokenModal">
     <div class="modal-card">
@@ -934,6 +970,9 @@
         `已选 ${selected.size} 条 · 已删除 ${deletedRows.length} 条 · 修改自动保存`;
       document.getElementById('delSelBtn').disabled = selected.size === 0;
       document.getElementById('delSelBtn').textContent = selected.size ? `删除选中 (${selected.size})` : '删除选中';
+      const dlBtn = document.getElementById('delListBtn');
+      dlBtn.disabled = deletedRows.length === 0;
+      dlBtn.textContent = `已删除 (${deletedRows.length})`;
       document.getElementById('undoBtn').disabled = deletedRows.length === 0;
 
       // 多选时显示线工时合计
@@ -1057,23 +1096,25 @@
     });
 
     /* ---------- 导出 Excel（不依赖第三方库，直接生成 .xlsx） ---------- */
+    // 目标格式：成品编码 / 产线 / 产品名称 / 生产日期 / 计划量 / 是否装柜 / 最早生产时间
+    const dashDate = v => {
+      const s = String(v ?? '').trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.replace(/-/g, '/') : s;
+    };
     const EXPORT_COLS = [
-      { title: '预计生产时间', key: 'date', width: 15 },
-      { title: '物料齐套时间', key: 'readyTime', width: 15 },
-      { title: '线体', key: 'line', width: 8, numeric: true },
-      { title: '订单号', key: 'order', width: 20 },
-      { title: '成品编码', key: 'sku', width: 18 },
-      { title: '客户', key: 'customer', width: 20 },
-      { title: '品类', key: 'category', width: 12 },
-      { title: '规格', key: 'spec', width: 32 },
-      { title: '款号', key: 'style', width: 18 },
-      { title: '框条型号', key: 'frame', width: 18 },
-      { title: '订单量', key: 'orderQty', width: 10, numeric: true },
-      { title: '排产量', key: 'planQty', width: 10, numeric: true },
-      { title: '完工量', key: 'doneQty', width: 10, numeric: true },
-      { title: '尾数', key: 'tailQty', width: 10, numeric: true },
-      { title: '线工时(d)', key: 'hours', width: 11, numeric: true },
-      { title: '数据来源', key: 'source', width: 22 }
+      { title: '成品编码', width: 16, get: r => String(r.sku ?? '') },
+      {
+        title: '产线', width: 16,
+        get: r => (r.line === '' || r.line == null) ? '' : `西厂成品${r.line}线`
+      },
+      {
+        title: '产品名称', width: 46,
+        get: r => [r.customer, r.order, r.style, r.spec].map(v => String(v ?? '').trim()).filter(Boolean).join('_')
+      },
+      { title: '生产日期', width: 13, get: r => dashDate(r.date) },
+      { title: '计划量', width: 10, numeric: true, get: r => r.hours },
+      { title: '是否装柜', width: 10, get: () => '' },
+      { title: '最早生产时间', width: 16, get: r => String(r.readyTime ?? '') }
     ];
     const xmlEsc = v => String(v ?? '').replace(/[&<>"']/g,
       c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
@@ -1095,7 +1136,7 @@
         const n = idx + 2;
         const cells = EXPORT_COLS.map((c, i) => {
           const ref = colName(i) + n;
-          const raw = r[c.key];
+          const raw = c.get(r);
           if (c.numeric) {
             const num = Number(raw);
             return Number.isFinite(num) && raw !== '' && raw != null
@@ -1269,6 +1310,64 @@
       if (!r) return;
       snapshot();
       rows.push(hydrate(r)); saveState(); applyFilter(false);
+    });
+
+    /* ---------- 查看已删除，可恢复 ---------- */
+    const delModal = document.getElementById('delModal');
+    const delListEl = document.getElementById('delList');
+    const delCountEl = document.getElementById('delCount');
+
+    function renderDelList() {
+      delCountEl.textContent = `共 ${deletedRows.length} 条`;
+      document.getElementById('delRestoreAll').disabled = deletedRows.length === 0;
+      if (!deletedRows.length) {
+        delListEl.innerHTML = '<div class="del-empty">暂无已删除的计划</div>';
+        return;
+      }
+      // 最近删除的排在前面
+      delListEl.innerHTML = deletedRows.slice().reverse().map(r => `
+        <div class="del-item">
+          <div class="del-main">
+            <div class="del-title">${esc(r.order || r.sku || '（无订单号）')}</div>
+            <div class="del-sub">${esc([
+              r.sku, r.line ? `${r.line} 线` : '', r.customer, r.style, r.spec,
+              `线工时 ${r.hours ?? 0}d`, `预计 ${r.date || '-'}`
+            ].filter(Boolean).join(' · '))}</div>
+          </div>
+          <button data-act="restoreOne" data-seq="${r.seq}">恢复</button>
+        </div>`).join('');
+    }
+
+    function openDelModal() {
+      renderDelList();
+      delModal.classList.add('open');
+    }
+    function restoreSeqs(seqs) {
+      const set = new Set(seqs);
+      const back = deletedRows.filter(r => set.has(r.seq));
+      if (!back.length) return;
+      snapshot();
+      deletedRows = deletedRows.filter(r => !set.has(r.seq));
+      rows.push(...back.map(hydrate));
+      saveState();
+      applyFilter(false);
+      renderDelList();
+      flash(`已恢复 ${back.length} 条`);
+    }
+    document.getElementById('delListBtn').addEventListener('click', openDelModal);
+    document.getElementById('delModalClose').addEventListener('click', () => delModal.classList.remove('open'));
+    delModal.addEventListener('click', e => {
+      if (e.target === delModal) delModal.classList.remove('open');
+    });
+    delListEl.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act="restoreOne"]');
+      if (!btn) return;
+      restoreSeqs([Number(btn.dataset.seq)]);
+    });
+    document.getElementById('delRestoreAll').addEventListener('click', () => {
+      if (!deletedRows.length) return;
+      if (!confirm(`确认恢复全部 ${deletedRows.length} 条已删除的计划？`)) return;
+      restoreSeqs(deletedRows.map(r => r.seq));
     });
     document.getElementById('restoreBtn').addEventListener('click', () => {
       if (!confirm('确认放弃所有修改（含排序、改线体、删除），恢复源数据？')) return;
