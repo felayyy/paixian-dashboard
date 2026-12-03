@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>排线明细</title>
   <link rel="icon" href="data:,">
-  <script src="data.js"></script>
   <style>
     :root {
       --bg: #f5f6f8;
@@ -270,8 +269,21 @@
   </div>
 
   <script>
+    /* ---------- 加载加密数据 ----------
+       GitHub Pages 对静态文件返回 max-age=600，直接 <script src="data.js"> 可能命中
+       10 分钟前的旧缓存，导致「一会是新数据一会是旧数据」。这里加唯一参数强制取最新。 */
+    function loadDataScript() {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'data.js?v=' + Date.now();
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('data.js 加载失败，请刷新重试'));
+        document.head.appendChild(s);
+      });
+    }
+  </script>
+  <script>
     /* ---------- 口令解锁：数据在 data.js 中是 AES-GCM 密文 ---------- */
-    const ENC = window.ENC_DATA;
     const REMEMBER_KEY = 'schedule-dashboard-pwd';
     const REMEMBER_DAYS = 14;
     const gateEl = document.getElementById('gate');
@@ -279,6 +291,12 @@
     const gatePwd = document.getElementById('gatePwd');
     const gateError = document.getElementById('gateError');
     const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+    // 等 data.js 就绪后才有 ENC
+    let ENC = null;
+    const encReady = loadDataScript()
+      .then(() => { ENC = window.ENC_DATA; })
+      .catch(err => { gateError.textContent = err.message; });
 
     async function decryptData(password) {
       const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password),
@@ -308,6 +326,7 @@
     }
 
     async function unlock(pwd) {
+      await encReady;
       const payload = await decryptData(pwd);
       gateEl.classList.add('hidden');
       bootApp(payload);
@@ -319,6 +338,8 @@
       gateError.textContent = '';
       const pwd = gatePwd.value;
       if (!pwd) { gateError.textContent = '请输入口令'; return; }
+      await encReady;
+      if (!ENC) { gateError.textContent = '数据加载失败，请刷新页面重试'; return; }
       try {
         await unlock(pwd);
         if (document.getElementById('gateRemember').checked) rememberPwd(pwd);
@@ -553,6 +574,8 @@
 
     async function pullRemote(force) {
       if (!token) return;
+      // 数据已过有效期（次日 8 点后）不再把云端上一批计划拉回表格
+      if (expired) { setSync('', '等待今日计划'); return; }
       try {
         const remote = await ghRead();
         if (!remote) { setSync('ok', '云端暂无记录'); return; }
@@ -1367,14 +1390,17 @@
 
     // 启动云同步：有 Token 则先读云端，没有再考虑本地缓存
     pullBtn.hidden = !token;
-    if (token) {
+    if (token && !expired) {
       setSync('busy', '正在读取云端…');
       pullRemote(false);
+    } else if (token) {
+      setSync('', '等待今日计划');
     }
 
     /* ---------- 每日刷新：数据换了版本自动重载 ---------- */
     // 当前页面用的这版数据标识；与线上 data.js 不一致说明定时任务已产出新数据
     const currentBase = BASE_ID;
+    const RELOAD_KEY = 'schedule-dashboard-reload-for';
     let reloading = false;
 
     async function checkForNewData() {
@@ -1397,11 +1423,26 @@
         const ver = await res.json();
         if (!ver || !ver.generatedAt) return;
         const onlineBase = String(ver.sourceFile || '') + '|' + ver.generatedAt;
-        if (onlineBase !== currentBase) {
-          reloading = true;
-          flash('检测到今日新计划，正在加载…');
-          setTimeout(() => window.location.reload(), 600);
+        if (onlineBase === currentBase) {
+          try { sessionStorage.removeItem(RELOAD_KEY); } catch (e) {}
+          return;
         }
+        // 已经为这版数据重载过却仍是旧数据（CDN 还在同步），不再循环刷新
+        let tried = '';
+        try { tried = sessionStorage.getItem(RELOAD_KEY) || ''; } catch (e) {}
+        if (tried === onlineBase) {
+          flash('新计划已发布，正在同步，稍后自动刷新');
+          return;
+        }
+        reloading = true;
+        try { sessionStorage.setItem(RELOAD_KEY, onlineBase); } catch (e) {}
+        flash('检测到今日新计划，正在加载…');
+        // 带唯一参数重载，绕开 GitHub Pages 的 10 分钟 HTML 缓存
+        setTimeout(() => {
+          const u = new URL(location.href);
+          u.searchParams.set('v', Date.now());
+          location.replace(u.toString());
+        }, 600);
       } catch (e) {}
     }
 
