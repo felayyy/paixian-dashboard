@@ -196,6 +196,16 @@
     .num-input { width: 88px; text-align: right; }
     .time-input { width: 104px; }
     .time-input::placeholder { color: #b6bcc4; }
+    .load-btn {
+      height: 26px; padding: 0 10px; font-size: 12px;
+      border: 1px dashed #d6dae0; border-radius: 999px;
+      background: #fff; color: var(--muted);
+    }
+    .load-btn:hover { border-color: #f59e0b; color: #b45309; }
+    .load-btn.on {
+      background: #fff7ed; border: 1px solid #fdba74;
+      color: #b45309; font-weight: 600;
+    }
     .src { color: var(--muted); font-size: 12px; }
     .empty-row td { text-align: center; color: var(--muted); padding: 40px; }
     .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; color: var(--muted); font-size: 12px; }
@@ -278,6 +288,8 @@
       tbody td.c-done { grid-area: 7 / 2 / 8 / 3; }
       tbody td.c-tail { grid-area: 8 / 1 / 9 / 2; }
       tbody td.c-hours { grid-area: 8 / 2 / 9 / 3; }
+      tbody td.c-load { grid-area: 9 / 1 / 10 / 3; }
+      .load-btn { height: 32px; width: 100%; font-size: 13px; }
       tbody td.c-date, tbody td.c-category, tbody td.c-style,
       tbody td.c-frame, tbody td.c-source { display: none; }
       tbody td.c-order { font-weight: 600; font-size: 14px; }
@@ -385,7 +397,7 @@
             <th class="sel-col"><input type="checkbox" id="allChk" title="全选当前页"></th><th>预计生产时间</th><th>物料齐套时间</th><th>线体</th><th>订单号</th>
             <th>成品编码</th><th>客户</th><th>品类</th><th>规格</th><th>款号</th><th>框条型号</th>
             <th class="num">订单量</th><th class="num">排产量</th><th class="num">完工量</th>
-            <th class="num">尾数</th><th class="num">线工时</th><th>数据来源</th><th>操作</th>
+            <th class="num">尾数</th><th class="num">线工时</th><th>装柜/验货</th><th>数据来源</th><th>操作</th>
           </tr>
         </thead>
         <tbody id="tbody"></tbody>
@@ -577,9 +589,14 @@
     let expiryAt = expiryOf(D.generatedAt);
     let expired = Date.now() >= expiryAt;
 
-    const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: todayMD }));
+    const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: todayMD, loaded: false }));
     // 旧数据缺少该字段时补当天；用户清空后的空值保留
-    const hydrate = r => ({ ...r, readyTime: r.readyTime == null ? todayMD : r.readyTime, seq: Number(r.seq) || 0 });
+    const hydrate = r => ({
+      ...r,
+      readyTime: r.readyTime == null ? todayMD : r.readyTime,
+      loaded: r.loaded === true,
+      seq: Number(r.seq) || 0
+    });
     function loadState() {
       if (expired) return { rows: [], deletedRows: [] };
       try {
@@ -1067,9 +1084,12 @@
           <td class="c-done num" data-label="完工量"><input class="cell-input num-input" type="number" min="0" step="any" data-act="doneQty" data-seq="${r.seq}" value="${r.doneQty ?? 0}"></td>
           <td class="c-tail num" data-label="尾数"><input class="cell-input num-input" type="number" min="0" step="any" data-act="tailQty" data-seq="${r.seq}" value="${r.tailQty ?? 0}"></td>
           <td class="c-hours num" data-label="线工时(d)"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
+          <td class="c-load" data-label="装柜/验货">
+            <button class="load-btn ${r.loaded ? 'on' : ''}" data-act="toggleLoad" data-seq="${r.seq}" title="点击标记/取消装柜验货">${r.loaded ? '已标记' : '标记'}</button>
+          </td>
           <td class="c-source src" data-label="数据来源">${esc(r.source)}</td>
           <td class="c-del"><button class="del-btn" data-act="delete" data-seq="${r.seq}">删除</button></td>
-        </tr>`).join('') : `<tr class="empty-row"><td colspan="18">${
+        </tr>`).join('') : `<tr class="empty-row"><td colspan="19">${
           expired
             ? '今日计划尚未生成（每天约 15:30 产出），页面会自动刷新加载新数据'
             : '当前筛选条件下没有数据'
@@ -1116,8 +1136,7 @@
     }
 
     [search, sourceFilter, categoryFilter].forEach(el => el.addEventListener('input', () => applyFilter()));
-    document.getElementById('resetBtn').addEventListener('click', () => {
-      search.value = ''; sourceFilter.value = ''; categoryFilter.value = ''; activeLine = ''; renderLinePills(); applyFilter();
+    document.getElementById('resetBtn').addEventListener('click', () => {      search.value = ''; sourceFilter.value = ''; categoryFilter.value = ''; activeLine = ''; renderLinePills(); applyFilter();
     });
     document.getElementById('prevBtn').addEventListener('click', () => { if (page > 1) { page--; renderTable(); } });
     document.getElementById('nextBtn').addEventListener('click', () => { if (page * pageSize < filtered.length) { page++; renderTable(); } });
@@ -1149,7 +1168,7 @@
       },
       { title: '生产日期', width: 13, get: r => dashDate(r.date) },
       { title: '计划量', width: 10, numeric: true, get: r => r.hours },
-      { title: '是否装柜', width: 10, get: () => '' },
+      { title: '是否装柜', width: 10, get: r => (r.loaded ? '是' : '否') },
       { title: '最早生产时间', width: 16, get: r => String(r.readyTime ?? '') }
     ];
     const xmlEsc = v => String(v ?? '').replace(/[&<>"']/g,
@@ -1333,6 +1352,22 @@
       paintSelection();
     });
     document.getElementById('delSelBtn').addEventListener('click', () => deleteSeqs([...selected]));
+
+    /* ---------- 装柜/验货标记（单行开关，存 loaded 布尔字段） ---------- */
+    tbody.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act="toggleLoad"]');
+      if (!btn) return;
+      e.stopPropagation();
+      const seq = Number(btn.dataset.seq);
+      const r = rows.find(x => x.seq === seq);
+      if (!r) return;
+      snapshot();
+      r.loaded = !r.loaded;
+      btn.classList.toggle('on', r.loaded);
+      btn.textContent = r.loaded ? '已标记' : '标记';
+      saveState();
+      flash(r.loaded ? '已标记装柜/验货' : '已取消标记');
+    });
     document.getElementById('allBtn').addEventListener('click', () => {
       visibleSeqs().forEach(s => selected.add(s));
       paintSelection();
