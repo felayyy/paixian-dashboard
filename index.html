@@ -176,10 +176,136 @@
     .src { color: var(--muted); font-size: 12px; }
     .empty-row td { text-align: center; color: var(--muted); padding: 40px; }
     .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; color: var(--muted); font-size: 12px; }
-    @media (max-width: 720px) {
-      .topbar, .main { padding-left: 12px; padding-right: 12px; }
-      #search { width: 100%; }
-      .hint { display: none; }
+    .mobile-only, .mobile-hint, .line-select { display: none; }
+    .card-meta { display: none; }
+    @media (max-width: 760px) {
+      body { font-size: 13px; -webkit-text-size-adjust: 100%; }
+      .topbar { padding: 10px 12px; gap: 10px; }
+      .topbar h1 { font-size: 16px; }
+      .topbar .hint { display: none; }
+      .sync-badge { height: 28px; }
+      .main { padding: 10px 10px 16px; }
+      /* 底部分页条是 sticky 的，给内容留出空间，避免遮住最后一张卡片 */
+      .main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+      .mobile-hint {
+        display: block; margin: 0 0 8px; color: var(--muted); font-size: 11.5px; line-height: 1.5;
+      }
+      .toolbar { gap: 6px; padding: 8px; border-radius: 10px; }
+      #search { width: 100%; order: -1; height: 36px; }
+      .toolbar select { flex: 1 1 42%; height: 34px; min-width: 0; }
+      .toolbar button { height: 32px; padding: 0 9px; font-size: 12px; flex: 0 0 auto; }
+      .toolbar .spacer { display: none; }
+      #editStatus { width: 100%; order: 90; font-size: 11.5px; }
+      #resetBtn, #pullBtn { flex: 1 1 30%; }
+      #editStatus { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sel-sum { order: 89; }
+      .mobile-only { display: inline-flex !important; align-items: center; justify-content: center; }
+      .line-bar { padding: 8px 10px; margin-bottom: 10px; }
+      .line-bar .line-label { display: none; }
+      .pill-group {
+        flex-wrap: nowrap; overflow-x: auto; width: 100%;
+        -webkit-overflow-scrolling: touch; scrollbar-width: none;
+      }
+      .pill-group::-webkit-scrollbar { display: none; }
+      .pill-btn { flex: 0 0 auto; height: 30px; padding: 0 14px; font-size: 12.5px; }
+      .day-note { font-size: 12px; padding: 10px 12px; }
+      /* 表格改为卡片 */
+      .table-wrap { overflow: visible; max-height: none; border: none; background: transparent; }
+      table { display: block; min-width: 0; width: 100%; font-size: 13px; }
+      thead { display: none; }
+      tbody { display: block; }
+      tbody tr {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px;
+        padding: 12px; margin-bottom: 10px;
+        background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+      }
+      tbody tr:nth-child(even) { background: var(--card); }
+      tbody tr:hover { background: var(--card); }
+      tbody tr.sel { background: #eef4ff !important; border-color: #cfe0ff; }
+      tbody tr.sel td { box-shadow: none !important; }
+      tbody tr.dragging { opacity: .45; }
+      tbody tr.drop-before { border-top: 2px solid var(--blue); }
+      tbody tr.drop-after { border-bottom: 2px solid var(--blue); }
+      tbody tr.drop-before td, tbody tr.drop-after td { box-shadow: none !important; }
+      tbody td { display: block; padding: 0; border: none; white-space: normal; min-width: 0; }
+      tbody td::before {
+        content: attr(data-label); display: block;
+        color: var(--muted); font-size: 11px; line-height: 1.4; margin-bottom: 3px;
+      }
+      tbody td.sel-cell {
+        grid-area: 1 / 1 / 2 / 3; display: flex; align-items: center; gap: 8px;
+        min-width: 0; padding-right: 62px;
+      }
+      tbody td.sel-cell::before { display: none; }
+      .card-meta {
+        display: block; flex: 1 1 auto; min-width: 0;
+        color: var(--muted); font-size: 12px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      tbody td.c-del { grid-area: 1 / 2 / 2 / 3; justify-self: end; align-self: center; }
+      tbody td.c-del::before { display: none; }
+      tbody td.c-ready { grid-area: 2 / 1 / 3 / 3; }
+      tbody td.c-line { grid-area: 3 / 1 / 4 / 2; }
+      tbody td.c-customer { grid-area: 3 / 2 / 4 / 3; }
+      tbody td.c-order { grid-area: 4 / 1 / 5 / 3; }
+      tbody td.c-sku { grid-area: 5 / 1 / 6 / 2; }
+      tbody td.c-orderqty { grid-area: 5 / 2 / 6 / 3; }
+      tbody td.c-spec { grid-area: 6 / 1 / 7 / 3; }
+      tbody td.c-plan { grid-area: 7 / 1 / 8 / 2; }
+      tbody td.c-done { grid-area: 7 / 2 / 8 / 3; }
+      tbody td.c-tail { grid-area: 8 / 1 / 9 / 2; }
+      tbody td.c-hours { grid-area: 8 / 2 / 9 / 3; }
+      tbody td.c-date, tbody td.c-category, tbody td.c-style,
+      tbody td.c-frame, tbody td.c-source { display: none; }
+      tbody td.c-order { font-weight: 600; font-size: 14px; }
+      .row-chk { width: 20px; height: 20px; margin: 0; }
+      .grip { font-size: 20px; padding: 8px 10px; margin: -8px 0 -8px -6px; touch-action: none; }
+      .ellipsis { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; word-break: break-all; }
+      .cell-input {
+        width: 100%; height: 34px; padding: 0 8px; font-size: 16px;
+        border-color: #e4e7eb; background: #fafbfc;
+      }
+      .cell-input:hover { border-color: #e4e7eb; }
+      .time-input, .num-input { width: 100%; text-align: left; }
+      .num { text-align: left; }
+      .line-text { display: none; }
+      .line-select {
+        display: block; width: 100%; height: 34px; font-size: 16px;
+        border-color: #e4e7eb; background: #fafbfc;
+      }
+      .del-btn { height: 32px; padding: 0 12px; font-size: 13px; }
+      tbody tr.empty-row { display: block; }
+      tbody tr.empty-row td { display: block; padding: 28px 8px; text-align: center; }
+      tbody tr.empty-row td::before { display: none; }
+      .pager {
+        position: sticky; bottom: 0; z-index: 5;
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 8px; margin-top: 0;
+        padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+        background: #fff; border-top: 1px solid var(--line);
+        font-size: 12px;
+      }
+      .pager #pageInfo { flex: 1 0 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pager select { height: 32px; font-size: 13px; }
+      .pager button { height: 32px; padding: 0 12px; white-space: nowrap; }
+      tbody tr { padding: 10px; gap: 8px 10px; }
+      .gate-card { width: calc(100vw - 32px); max-width: 340px; }
+      .modal-card { width: calc(100vw - 24px); max-width: 440px; }
+    }
+    /* 平板：仍用表格，但放大可点区域，避免 iOS 聚焦缩放 */
+    @media (min-width: 761px) and (max-width: 1024px) {
+      .main { padding: 12px 14px 24px; }
+      .cell-input, .num-input, .time-input { font-size: 16px; height: 30px; }
+      .num-input { width: 78px; }
+      .time-input { width: 96px; }
+      .grip { font-size: 17px; padding: 4px 6px; touch-action: none; }
+      .row-chk { width: 17px; height: 17px; }
+      .del-btn { height: 30px; }
+      .table-wrap { max-height: calc(100vh - 260px); }
+    }
+    /* 触摸设备：时间输入框只用数字键盘 */
+    @media (pointer: coarse) {
+      .time-input { font-size: 16px; }
     }
   </style>
 </head>
@@ -204,6 +330,7 @@
   </header>
 
   <main class="main">
+    <p class="mobile-hint">点行可选（再点取消）；按住行首 ⠿ 拖动排序；线体用下拉框切换</p>
     <div class="toolbar">
       <input id="search" type="search" placeholder="搜索订单号 / 客户 / 款号 / 规格">
       <select id="sourceFilter"><option value="">全部来源</option></select>
@@ -211,6 +338,8 @@
       <button id="resetBtn">重置筛选</button>
       <button id="pullBtn" title="从云端读取最新保存的排线计划">载入云端最新</button>
       <button id="exportBtn" title="按当前筛选与排序导出 Excel">导出 Excel</button>
+      <button id="allBtn" class="mobile-only">全选本页</button>
+      <button id="unselBtn" class="mobile-only">取消选择</button>
       <span class="spacer"></span>
       <span class="sel-sum" id="selSum" hidden></span>
       <span class="status" id="editStatus"></span>
@@ -839,26 +968,32 @@
           <td class="sel-cell">
             <input type="checkbox" class="row-chk" data-seq="${r.seq}" ${selected.has(r.seq) ? 'checked' : ''}>
             <span class="grip" title="按住此处或行内任意空白处拖动可调整顺序；拖到上方线体胶囊可改线体">⠿</span>
+            <span class="card-meta">${esc(r.date)}${r.category ? ' · ' + esc(r.category) : ''}</span>
           </td>
-          <td>${esc(r.date)}</td>
-          <td>
+          <td class="c-date" data-label="预计生产时间">${esc(r.date)}</td>
+          <td class="c-ready" data-label="物料齐套时间">
             <input class="cell-input time-input" type="text" inputmode="numeric" maxlength="11" placeholder="月-日 时:分" data-act="ready" data-seq="${r.seq}" value="${esc(r.readyTime)}">
           </td>
-          <td>${esc(r.line)}</td>
-          <td>${esc(r.order)}</td>
-          <td>${esc(r.sku)}</td>
-          <td>${esc(r.customer)}</td>
-          <td>${esc(r.category)}</td>
-          <td class="ellipsis" title="${esc(r.spec)}">${esc(r.spec)}</td>
-          <td>${esc(r.style)}</td>
-          <td class="ellipsis" title="${esc(r.frame)}">${esc(r.frame)}</td>
-          <td class="num">${fmt.format(r.orderQty)}</td>
-          <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="planQty" data-seq="${r.seq}" value="${r.planQty ?? 0}"></td>
-          <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="doneQty" data-seq="${r.seq}" value="${r.doneQty ?? 0}"></td>
-          <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="tailQty" data-seq="${r.seq}" value="${r.tailQty ?? 0}"></td>
-          <td class="num"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
-          <td class="src">${esc(r.source)}</td>
-          <td><button class="del-btn" data-act="delete" data-seq="${r.seq}">删除</button></td>
+          <td class="c-line" data-label="线体">
+            <span class="line-text">${esc(r.line)}</span>
+            <select class="line-select" data-act="line" data-seq="${r.seq}">
+              ${lineOptions.map(v => `<option value="${v}" ${String(r.line) === String(v) ? 'selected' : ''}>${v}</option>`).join('')}
+            </select>
+          </td>
+          <td class="c-order" data-label="订单号">${esc(r.order)}</td>
+          <td class="c-sku" data-label="成品编码">${esc(r.sku)}</td>
+          <td class="c-customer" data-label="客户">${esc(r.customer)}</td>
+          <td class="c-category" data-label="品类">${esc(r.category)}</td>
+          <td class="c-spec ellipsis" data-label="规格" title="${esc(r.spec)}">${esc(r.spec)}</td>
+          <td class="c-style" data-label="款号">${esc(r.style)}</td>
+          <td class="c-frame ellipsis" data-label="框条型号" title="${esc(r.frame)}">${esc(r.frame)}</td>
+          <td class="c-orderqty num" data-label="订单量">${fmt.format(r.orderQty)}</td>
+          <td class="c-plan num" data-label="排产量"><input class="cell-input num-input" type="number" min="0" step="any" data-act="planQty" data-seq="${r.seq}" value="${r.planQty ?? 0}"></td>
+          <td class="c-done num" data-label="完工量"><input class="cell-input num-input" type="number" min="0" step="any" data-act="doneQty" data-seq="${r.seq}" value="${r.doneQty ?? 0}"></td>
+          <td class="c-tail num" data-label="尾数"><input class="cell-input num-input" type="number" min="0" step="any" data-act="tailQty" data-seq="${r.seq}" value="${r.tailQty ?? 0}"></td>
+          <td class="c-hours num" data-label="线工时(d)"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
+          <td class="c-source src" data-label="数据来源">${esc(r.source)}</td>
+          <td class="c-del"><button class="del-btn" data-act="delete" data-seq="${r.seq}">删除</button></td>
         </tr>`).join('') : `<tr class="empty-row"><td colspan="18">${
           expired
             ? '今日计划尚未生成（每天约 15:30 产出），页面会自动刷新加载新数据'
@@ -1121,6 +1256,14 @@
       paintSelection();
     });
     document.getElementById('delSelBtn').addEventListener('click', () => deleteSeqs([...selected]));
+    document.getElementById('allBtn').addEventListener('click', () => {
+      visibleSeqs().forEach(s => selected.add(s));
+      paintSelection();
+    });
+    document.getElementById('unselBtn').addEventListener('click', () => {
+      selected.clear();
+      paintSelection();
+    });
     document.getElementById('undoBtn').addEventListener('click', () => {
       const r = deletedRows.pop();
       if (!r) return;
@@ -1187,6 +1330,11 @@
       if (input.dataset.act === 'ready') {
         r.readyTime = normalizeReady(input.value);
         input.value = r.readyTime;
+      } else if (input.dataset.act === 'line') {
+        r.line = /^\d+$/.test(input.value) ? Number(input.value) : input.value;
+        saveState();
+        applyFilter(false);
+        return;
       } else {
         const v = Number(input.value);
         r[input.dataset.act] = input.value === '' || isNaN(v) ? 0 : v;
@@ -1195,12 +1343,15 @@
       saveState();
     });
 
-    /* ---------- 鼠标拖拽：框选多行 / 排序 / 拖到线体胶囊改线体 ---------- */
+    /* ---------- 拖拽：框选多行 / 排序 / 拖到线体胶囊改线体 ----------
+       同时支持鼠标与触摸：触摸只在 ⠿ 手柄上启动拖拽，其余位置保留页面滚动；
+       移动端用行内下拉框改线体。 */
     let pending = null;   // { kind:'select'|'reorder', seq, idx, base, x, y }
     let active = null;    // 触发阈值后的拖拽状态
     let dropAt = null;    // { seq, after }
     let justDragged = false;
     const tableWrap = document.querySelector('.table-wrap');
+    const isTouchLayout = () => window.matchMedia('(max-width: 760px)').matches;
     const clearDropMarks = () => {
       tbody.querySelectorAll('.drop-before, .drop-after').forEach(tr => tr.classList.remove('drop-before', 'drop-after'));
       linePills.querySelectorAll('.droptarget').forEach(b => b.classList.remove('droptarget'));
@@ -1210,7 +1361,37 @@
       clearDropMarks();
       document.body.classList.remove('selecting');
       pending = null; active = null; dropAt = null;
+      stopAutoScroll();
     };
+    // 移动端拖拽时手指停靠在屏幕边缘，靠定时器持续滚动页面
+    let scrollTimer = null;
+    let lastPointerY = 0;
+    function stopAutoScroll() {
+      if (scrollTimer) { clearInterval(scrollTimer); scrollTimer = null; }
+    }
+    function startAutoScroll() {
+      if (scrollTimer) return;
+      scrollTimer = setInterval(() => {
+        if (!active || !isTouchLayout()) { stopAutoScroll(); return; }
+        const h = window.innerHeight;
+        if (lastPointerY < 110) window.scrollBy(0, -16);
+        else if (lastPointerY > h - 110) window.scrollBy(0, 16);
+      }, 16);
+    }
+    // 按坐标取最近的可见行（卡片之间有间隙，elementFromPoint 可能落空）
+    function rowAtPoint(x, y) {
+      const els = [...tbody.querySelectorAll('tr[data-seq]')];
+      let best = null, bestDist = Infinity;
+      for (const tr of els) {
+        const r = tr.getBoundingClientRect();
+        if (x < r.left || x > r.right) continue;
+        if (y >= r.top && y <= r.bottom) return tr;
+        const d = y < r.top ? r.top - y : y - r.bottom;
+        if (d < bestDist && d < 24) { bestDist = d; best = tr; }
+      }
+      return best;
+    }
+
     function dragSelTo(idx) {
       if (!active) return;
       const rowsEls = [...tbody.querySelectorAll('tr[data-seq]')];
@@ -1221,8 +1402,8 @@
       paintSelection();
     }
 
-    tbody.addEventListener('mousedown', e => {
-      if (e.button !== 0) return;
+    tbody.addEventListener('pointerdown', e => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       const tr = e.target.closest('tr[data-seq]');
       if (!tr) return;
       const isGrip = !!e.target.closest('.grip');
@@ -1232,6 +1413,8 @@
         pending = { kind: 'reorder', seq: Number(tr.dataset.seq), x: e.clientX, y: e.clientY };
         return;
       }
+      // 触摸下不做拖拽框选（会与页面滚动冲突），轻点行即切换选中
+      if (e.pointerType === 'touch' || isTouchLayout()) return;
       // 输入框、按钮、链接上按下不参与框选
       if (e.target.closest('input, select, button, a')) return;
       // 整行文本区域：按下拖动框选多行
@@ -1249,18 +1432,22 @@
       toggleSel(Number(tr.dataset.seq));
     });
 
-    document.addEventListener('mousemove', e => {
-      // 表格内拖动自动滚动
-      if (active && tableWrap) {
-        const r = tableWrap.getBoundingClientRect();
-        if (e.clientY < r.top + 34) tableWrap.scrollTop -= 12;
-        else if (e.clientY > r.bottom - 34) tableWrap.scrollTop += 12;
+    document.addEventListener('pointermove', e => {
+      // 拖动时自动滚动（手机滚动页面，桌面滚动表格容器）
+      if (active) {
+        lastPointerY = e.clientY;
+        if (!isTouchLayout() && tableWrap) {
+          const r = tableWrap.getBoundingClientRect();
+          if (e.clientY < r.top + 34) tableWrap.scrollTop -= 12;
+          else if (e.clientY > r.bottom - 34) tableWrap.scrollTop += 12;
+        }
       }
       if (pending && !active) {
         if (Math.abs(e.clientY - pending.y) + Math.abs(e.clientX - pending.x) < 4) return;
         active = pending;
         justDragged = true;
         document.body.classList.add('selecting');
+        if (isTouchLayout()) startAutoScroll();
         if (active.kind === 'reorder') {
           // 若拖动的行属于选中的一批，则整组一起移动
           active.group = selected.has(active.seq) && selected.size > 1 ? new Set(selected) : new Set([active.seq]);
@@ -1274,7 +1461,7 @@
       if (!active) return;
 
       if (active.kind === 'select') {
-        const tr = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('tr[data-seq]');
+        const tr = rowAtPoint(e.clientX, e.clientY);
         if (tr && tbody.contains(tr)) {
           const rowsEls = [...tbody.querySelectorAll('tr[data-seq]')];
           dragSelTo(rowsEls.indexOf(tr));
@@ -1292,7 +1479,8 @@
         return;
       }
       active.overLine = null;
-      const tr = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('tr[data-seq]');
+      // 卡片布局下去掉表格行间隙带来的空档：按 Y 坐标找最近的可见行，而不是 elementFromPoint
+      const tr = rowAtPoint(e.clientX, e.clientY);
       if (!tr || active.group.has(Number(tr.dataset.seq))) return;
       const rect = tr.getBoundingClientRect();
       const after = e.clientY > rect.top + rect.height / 2;
@@ -1300,7 +1488,7 @@
       dropAt = { seq: Number(tr.dataset.seq), after };
     });
 
-    document.addEventListener('mouseup', () => {
+    document.addEventListener('pointerup', () => {
       const act = active;
       const drop = dropAt;
       if (!act) { pending = null; return; }
