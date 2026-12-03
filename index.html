@@ -457,11 +457,23 @@
     const gateError = document.getElementById('gateError');
     const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-    // 等 data.js 就绪后才有 ENC
+    // 等 data.js 就绪后才有 ENC；失败可重试，不会影响记住的口令
     let ENC = null;
-    const encReady = loadDataScript()
-      .then(() => { ENC = window.ENC_DATA; })
-      .catch(err => { gateError.textContent = err.message; });
+    let dataError = null;
+    let loadingData = null;
+    function ensureData() {
+      if (ENC) return Promise.resolve();
+      if (loadingData) return loadingData;
+      loadingData = loadDataScript()
+        .then(() => {
+          ENC = window.ENC_DATA || null;
+          if (!ENC) throw new Error('数据文件内容异常，请刷新重试');
+          dataError = null;
+        })
+        .catch(err => { dataError = err; })
+        .then(() => { loadingData = null; });
+      return loadingData;
+    }
 
     async function decryptData(password) {
       const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password),
@@ -490,9 +502,19 @@
       try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {}
     }
 
+    // 只有「口令不正确」才抛这个错误；其它错误（网络/资源加载）不应清除记住的口令
+    class BadPasswordError extends Error {}
+    class DataUnavailableError extends Error {}
+
     async function unlock(pwd) {
-      await encReady;
-      const payload = await decryptData(pwd);
+      await ensureData();
+      if (!ENC) throw new DataUnavailableError(dataError ? dataError.message : '数据暂时无法加载');
+      let payload;
+      try {
+        payload = await decryptData(pwd);
+      } catch (e) {
+        throw new BadPasswordError('口令不正确');
+      }
       gateEl.classList.add('hidden');
       bootApp(payload);
       return true;
@@ -503,23 +525,37 @@
       gateError.textContent = '';
       const pwd = gatePwd.value;
       if (!pwd) { gateError.textContent = '请输入口令'; return; }
-      await encReady;
-      if (!ENC) { gateError.textContent = '数据加载失败，请刷新页面重试'; return; }
       try {
         await unlock(pwd);
         if (document.getElementById('gateRemember').checked) rememberPwd(pwd);
       } catch (err) {
-        gateError.textContent = '口令不正确';
-        clearRememberedPwd();
+        if (err instanceof BadPasswordError) {
+          gateError.textContent = '口令不正确';
+          clearRememberedPwd();
+        } else {
+          // 数据/网络问题：保留记住的口令，提示可重试
+          gateError.textContent = `数据暂时无法加载（${err.message || '网络问题'}），请稍后点击进入重试`;
+        }
       }
     });
 
     (async () => {
       const saved = readRememberedPwd();
-      if (saved) {
-        try { await unlock(saved); return; } catch (e) { clearRememberedPwd(); }
+      if (!saved) { gatePwd.focus(); return; }
+      try {
+        await unlock(saved);
+      } catch (err) {
+        if (err instanceof BadPasswordError) {
+          // 口令确实失效（如改了口令）才清除
+          clearRememberedPwd();
+          gatePwd.focus();
+        } else {
+          // 只是暂时加载不到数据：保留口令，显示重试提示
+          gatePwd.value = saved;
+          document.getElementById('gateRemember').checked = true;
+          gateError.textContent = '数据暂时无法加载，请稍后刷新或点击进入重试';
+        }
       }
-      gatePwd.focus();
     })();
 
     function bootApp(D) {
