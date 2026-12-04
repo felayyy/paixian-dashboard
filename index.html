@@ -158,6 +158,16 @@
       max-width: 150px; overflow: hidden; text-overflow: ellipsis;
     }
     .del-table .del-cell-act { text-align: right; }
+    .del-table .del-group-row td {
+      background: #f4f6f8; border-bottom: 1px solid var(--line);
+      padding: 6px 8px; font-weight: 600;
+    }
+    .del-table .del-group-row:hover td { background: #f4f6f8; }
+    .del-group-name { font-size: 12.5px; color: var(--ink); }
+    .del-group-count {
+      margin-left: 8px; font-weight: 400; color: var(--muted); font-size: 11.5px;
+    }
+    .del-group-row button { height: 22px; padding: 0 8px; font-size: 11.5px; }
     .del-table button { height: 24px; padding: 0 9px; font-size: 11.5px; }
     .del-empty { padding: 28px 12px; text-align: center; color: var(--muted); font-size: 12.5px; }
     .table-wrap {
@@ -1432,7 +1442,44 @@
         delListEl.innerHTML = '<div class="del-empty">暂无已删除的计划</div>';
         return;
       }
-      // 最近删除的排在前面
+      // 按线号分组：301→310 升序在前，其他线号按数字升序排在后面
+      const lineKey = r => {
+        const n = Number(String(r.line ?? '').trim());
+        return Number.isFinite(n) && String(r.line ?? '').trim() !== '' ? n : Infinity;
+      };
+      const sorted = deletedRows.slice().sort((a, b) => {
+        const ka = lineKey(a), kb = lineKey(b);
+        if (ka !== kb) return ka - kb;
+        return a.seq - b.seq;
+      });
+      const groups = new Map();
+      sorted.forEach(r => {
+        const raw = String(r.line ?? '').trim();
+        if (!groups.has(raw)) groups.set(raw, []);
+        groups.get(raw).push(r);
+      });
+      const body = [...groups.entries()].map(([raw, list]) => `
+        <tr class="del-group-row">
+          <td colspan="8">
+            <span class="del-group-name">${esc(raw === '' ? '未分线' : raw + ' 线')}</span>
+            <span class="del-group-count">${list.length} 条</span>
+          </td>
+          <td class="del-cell-act">
+            <button data-act="restoreGroup" data-line="${esc(raw)}">恢复本组</button>
+          </td>
+        </tr>
+        ${list.map(r => `
+          <tr>
+            <td class="del-cell-order">${esc(r.order || '—')}</td>
+            <td>${esc(r.sku || '')}</td>
+            <td>${esc(r.line === '' || r.line == null ? '' : r.line)}</td>
+            <td>${esc(r.customer || '')}</td>
+            <td>${esc(r.style || '')}</td>
+            <td class="del-cell-spec" title="${esc(r.spec)}">${esc(r.spec || '')}</td>
+            <td class="num">${r.hours ?? 0}</td>
+            <td>${esc(r.date || '')}</td>
+            <td class="del-cell-act"><button data-act="restoreOne" data-seq="${r.seq}">恢复</button></td>
+          </tr>`).join('')}`).join('');
       delListEl.innerHTML = `
         <table class="del-table">
           <thead>
@@ -1441,20 +1488,7 @@
               <th>款号</th><th>规格</th><th class="num">线工时</th><th>预计生产</th><th></th>
             </tr>
           </thead>
-          <tbody>
-            ${deletedRows.slice().reverse().map(r => `
-              <tr>
-                <td class="del-cell-order">${esc(r.order || '—')}</td>
-                <td>${esc(r.sku || '')}</td>
-                <td>${esc(r.line === '' || r.line == null ? '' : r.line)}</td>
-                <td>${esc(r.customer || '')}</td>
-                <td>${esc(r.style || '')}</td>
-                <td class="del-cell-spec" title="${esc(r.spec)}">${esc(r.spec || '')}</td>
-                <td class="num">${r.hours ?? 0}</td>
-                <td>${esc(r.date || '')}</td>
-                <td class="del-cell-act"><button data-act="restoreOne" data-seq="${r.seq}">恢复</button></td>
-              </tr>`).join('')}
-          </tbody>
+          <tbody>${body}</tbody>
         </table>`;
     }
 
@@ -1480,9 +1514,16 @@
       if (e.target === delModal) delModal.classList.remove('open');
     });
     delListEl.addEventListener('click', e => {
-      const btn = e.target.closest('button[data-act="restoreOne"]');
-      if (!btn) return;
-      restoreSeqs([Number(btn.dataset.seq)]);
+      const one = e.target.closest('button[data-act="restoreOne"]');
+      if (one) { restoreSeqs([Number(one.dataset.seq)]); return; }
+      const grp = e.target.closest('button[data-act="restoreGroup"]');
+      if (grp) {
+        const line = grp.dataset.line;
+        const seqs = deletedRows.filter(r => String(r.line ?? '').trim() === line).map(r => r.seq);
+        if (!seqs.length) return;
+        if (!confirm(`确认恢复该组全部 ${seqs.length} 条已删除的计划？`)) return;
+        restoreSeqs(seqs);
+      }
     });
     document.getElementById('delRestoreAll').addEventListener('click', () => {
       if (!deletedRows.length) return;
