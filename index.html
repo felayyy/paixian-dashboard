@@ -174,7 +174,7 @@
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
       overflow: auto; max-height: calc(100vh - 240px);
     }
-    table { width: 100%; min-width: 1680px; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+    table { width: 100%; min-width: 1770px; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
     thead th {
       position: sticky; top: 0; z-index: 3;
       background: #fafbfc; color: var(--muted); font-weight: 600; text-align: left;
@@ -314,6 +314,7 @@
       tbody td.c-done { grid-area: 7 / 2 / 8 / 3; }
       tbody td.c-tail { grid-area: 8 / 1 / 9 / 2; }
       tbody td.c-hours { grid-area: 8 / 2 / 9 / 3; }
+      tbody td.c-workers { grid-area: 9 / 1 / 10 / 2; }
       tbody td.c-date, tbody td.c-category, tbody td.c-style,
       tbody td.c-frame, tbody td.c-source { display: none; }
       tbody td.c-order { font-weight: 600; font-size: 14px; }
@@ -441,7 +442,7 @@
             <th>预计生产时间</th><th>物料齐套时间</th><th>线体</th><th>订单号</th>
             <th>成品编码</th><th>客户</th><th>品类</th><th>规格</th><th>款号</th><th>框条型号</th>
             <th class="num">订单量</th><th class="num">排产量</th><th class="num">完工量</th>
-            <th class="num">尾数</th><th class="num">线工时</th><th>数据来源</th>
+            <th class="num">尾数</th><th class="num">线工时</th><th class="num">预计用人数</th><th>数据来源</th>
           </tr>
         </thead>
         <tbody id="tbody"></tbody>
@@ -658,12 +659,13 @@
     let expiryAt = expiryOf(D.generatedAt);
     let expired = Date.now() >= expiryAt;
 
-    const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: todayMD, loaded: false }));
+    const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: todayMD, loaded: false, workers: 0 }));
     // 旧数据缺少该字段时补当天；用户清空后的空值保留
     const hydrate = r => ({
       ...r,
       readyTime: r.readyTime == null ? todayMD : r.readyTime,
       loaded: r.loaded === true,
+      workers: Number(r.workers) || 0,
       seq: Number(r.seq) || 0
     });
     function loadState() {
@@ -1141,13 +1143,14 @@
     function renderTable() {
       const start = (page - 1) * pageSize;
       const slice = filtered.slice(start, start + pageSize);
-      // 全量（当前筛选）按线体汇总：条数与线工时合计
+      // 全量（当前筛选）按线体汇总：条数、线工时、预计用人数
       const lineStat = new Map();
       filtered.forEach(r => {
         const k = String(r.line ?? '').trim();
-        const cur = lineStat.get(k) || { count: 0, hours: 0 };
+        const cur = lineStat.get(k) || { count: 0, hours: 0, workers: 0 };
         cur.count += 1;
         cur.hours += Number(r.hours) || 0;
+        cur.workers += Number(r.workers) || 0;
         lineStat.set(k, cur);
       });
       const parts = [];
@@ -1157,17 +1160,17 @@
         if (key !== curLine) {
           curLine = key;
           // 每组标题插在该组第一行之前
-          const st = lineStat.get(curLine) || { count: 0, hours: 0 };
+          const st = lineStat.get(curLine) || { count: 0, hours: 0, workers: 0 };
           parts.push(`<tr class="group-row" data-group-line="${esc(curLine)}">
-            <td colspan="18">
+            <td colspan="19">
               <span class="group-line">${esc(curLine === '' ? '未分线' : curLine + ' 线')}</span>
-              <span class="group-stat">${st.count} 条 · 线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(st.hours)} d</span>
+              <span class="group-stat">${st.count} 条 · 线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(st.hours)} d · 用人数合计 ${fmt.format(st.workers)} 人</span>
             </td>
           </tr>`);
         }
         parts.push(rowHtml(r));
       });
-      tbody.innerHTML = slice.length ? parts.join('') : `<tr class="empty-row"><td colspan="18">${
+      tbody.innerHTML = slice.length ? parts.join('') : `<tr class="empty-row"><td colspan="19">${
           expired
             ? '今日计划尚未生成（每天约 15:30 产出），页面会自动刷新加载新数据'
             : '当前筛选条件下没有数据'
@@ -1212,6 +1215,7 @@
           <td class="c-done num" data-label="完工量"><input class="cell-input num-input" type="number" min="0" step="any" data-act="doneQty" data-seq="${r.seq}" value="${r.doneQty ?? 0}"></td>
           <td class="c-tail num" data-label="尾数"><input class="cell-input num-input" type="number" min="0" step="any" data-act="tailQty" data-seq="${r.seq}" value="${r.tailQty ?? 0}"></td>
           <td class="c-hours num" data-label="线工时(d)"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
+          <td class="c-workers num" data-label="预计用人数"><input class="cell-input num-input" type="number" min="0" step="1" data-act="workers" data-seq="${r.seq}" value="${r.workers ?? 0}"></td>
           <td class="c-source src" data-label="数据来源">${esc(r.source)}</td>
         </tr>`;
     }
@@ -1283,7 +1287,8 @@
       { title: '生产日期', width: 13, get: r => dashDate(r.date) },
       { title: '计划量', width: 10, numeric: true, get: r => r.hours },
       { title: '是否装柜', width: 10, get: r => (r.loaded ? '是' : '否') },
-      { title: '最早生产时间', width: 16, get: r => String(r.readyTime ?? '') }
+      { title: '最早生产时间', width: 16, get: r => String(r.readyTime ?? '') },
+      { title: '预计用人数', width: 12, numeric: true, get: r => Number(r.workers) || 0 }
     ];
     const xmlEsc = v => String(v ?? '').replace(/[&<>"']/g,
       c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
@@ -1658,6 +1663,15 @@
         r.line = /^\d+$/.test(input.value) ? Number(input.value) : input.value;
         saveState();
         applyFilter(false);
+        return;
+      } else if (input.dataset.act === 'workers') {
+        // 预计用人数：整数，最小 0
+        const n = Math.max(0, Math.floor(Number(input.value) || 0));
+        r.workers = n;
+        input.value = n;
+        saveState();
+        // 分组标题的用人数合计需要跟着刷新，保留当前页码
+        renderTable();
         return;
       } else {
         const v = Number(input.value);
