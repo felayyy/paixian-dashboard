@@ -174,13 +174,14 @@
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
       overflow: auto; max-height: calc(100vh - 240px);
     }
-    table { width: 100%; min-width: 1740px; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+    table { width: 100%; min-width: 1680px; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
     thead th {
       position: sticky; top: 0; z-index: 3;
       background: #fafbfc; color: var(--muted); font-weight: 600; text-align: left;
       padding: 10px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
     }
     thead th.sel-col { width: 62px; }
+    thead th.load-col { width: 86px; }
     tbody td { padding: 6px 10px; border-bottom: 1px solid #f0f2f4; white-space: nowrap; }
     tbody td.sel-cell { padding: 6px 6px 6px 10px; }
     tbody tr:nth-child(even) { background: #fcfcfd; }
@@ -200,8 +201,6 @@
     .grip:active { cursor: grabbing; }
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     .ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-    .del-btn { height: 26px; padding: 0 8px; font-size: 12px; color: #b42318; border-color: var(--line); }
-    .del-btn:hover { background: #fef3f2; border-color: #fecdca; }
     .cell-input {
       height: 26px; padding: 2px 6px; border-color: transparent; background: transparent;
       font-size: 12.5px; border-radius: 4px;
@@ -281,8 +280,8 @@
         color: var(--muted); font-size: 11px; line-height: 1.4; margin-bottom: 3px;
       }
       tbody td.sel-cell {
-        grid-area: 1 / 1 / 2 / 3; display: flex; align-items: center; gap: 8px;
-        min-width: 0; padding-right: 62px;
+        grid-area: 1 / 1 / 2 / 2; display: flex; align-items: center; gap: 8px;
+        min-width: 0;
       }
       tbody td.sel-cell::before { display: none; }
       .card-meta {
@@ -290,8 +289,11 @@
         color: var(--muted); font-size: 12px;
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       }
-      tbody td.c-del { grid-area: 1 / 2 / 2 / 3; justify-self: end; align-self: center; }
-      tbody td.c-del::before { display: none; }
+      tbody td.c-load {
+        grid-area: 1 / 2 / 2 / 3; justify-self: end; align-self: center;
+      }
+      tbody td.c-load::before { display: none; }
+      .load-btn { height: 32px; padding: 0 14px; font-size: 13px; }
       tbody td.c-ready { grid-area: 2 / 1 / 3 / 3; }
       tbody td.c-line { grid-area: 3 / 1 / 4 / 2; }
       tbody td.c-customer { grid-area: 3 / 2 / 4 / 3; }
@@ -303,8 +305,6 @@
       tbody td.c-done { grid-area: 7 / 2 / 8 / 3; }
       tbody td.c-tail { grid-area: 8 / 1 / 9 / 2; }
       tbody td.c-hours { grid-area: 8 / 2 / 9 / 3; }
-      tbody td.c-load { grid-area: 9 / 1 / 10 / 3; }
-      .load-btn { height: 32px; width: 100%; font-size: 13px; }
       tbody td.c-date, tbody td.c-category, tbody td.c-style,
       tbody td.c-frame, tbody td.c-source { display: none; }
       tbody td.c-order { font-weight: 600; font-size: 14px; }
@@ -323,7 +323,6 @@
         display: block; width: 100%; height: 34px; font-size: 16px;
         border-color: #e4e7eb; background: #fafbfc;
       }
-      .del-btn { height: 32px; padding: 0 12px; font-size: 13px; }
       /* 已删除弹窗内的表格保持紧凑，可横向滑动 */
       .del-scroll { max-height: 60vh; }
       .del-table { min-width: 620px; font-size: 12px; }
@@ -357,7 +356,6 @@
       .time-input { width: 96px; }
       .grip { font-size: 17px; padding: 4px 6px; touch-action: none; }
       .row-chk { width: 17px; height: 17px; }
-      .del-btn { height: 30px; }
       .table-wrap { max-height: calc(100vh - 260px); }
     }
     /* 触摸设备：时间输入框只用数字键盘 */
@@ -416,10 +414,12 @@
       <table>
         <thead>
           <tr>
-            <th class="sel-col"><input type="checkbox" id="allChk" title="全选当前页"></th><th>预计生产时间</th><th>物料齐套时间</th><th>线体</th><th>订单号</th>
+            <th class="sel-col"><input type="checkbox" id="allChk" title="全选当前页"></th>
+            <th class="load-col">装柜/验货</th>
+            <th>预计生产时间</th><th>物料齐套时间</th><th>线体</th><th>订单号</th>
             <th>成品编码</th><th>客户</th><th>品类</th><th>规格</th><th>款号</th><th>框条型号</th>
             <th class="num">订单量</th><th class="num">排产量</th><th class="num">完工量</th>
-            <th class="num">尾数</th><th class="num">线工时</th><th>装柜/验货</th><th>数据来源</th><th>操作</th>
+            <th class="num">尾数</th><th class="num">线工时</th><th>数据来源</th>
           </tr>
         </thead>
         <tbody id="tbody"></tbody>
@@ -1109,6 +1109,9 @@
             <span class="grip" title="按住此处或行内任意空白处拖动可调整顺序；拖到上方线体胶囊可改线体">⠿</span>
             <span class="card-meta">${esc(r.date)}${r.category ? ' · ' + esc(r.category) : ''}</span>
           </td>
+          <td class="c-load" data-label="装柜/验货">
+            <button class="load-btn ${r.loaded ? 'on' : ''}" data-act="toggleLoad" data-seq="${r.seq}" title="点击标记/取消装柜验货">${r.loaded ? '已标记' : '标记'}</button>
+          </td>
           <td class="c-date" data-label="预计生产时间">${esc(r.date)}</td>
           <td class="c-ready" data-label="物料齐套时间">
             <input class="cell-input time-input" type="text" inputmode="numeric" maxlength="11" placeholder="月-日 时:分" data-act="ready" data-seq="${r.seq}" value="${esc(r.readyTime)}">
@@ -1131,12 +1134,8 @@
           <td class="c-done num" data-label="完工量"><input class="cell-input num-input" type="number" min="0" step="any" data-act="doneQty" data-seq="${r.seq}" value="${r.doneQty ?? 0}"></td>
           <td class="c-tail num" data-label="尾数"><input class="cell-input num-input" type="number" min="0" step="any" data-act="tailQty" data-seq="${r.seq}" value="${r.tailQty ?? 0}"></td>
           <td class="c-hours num" data-label="线工时(d)"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
-          <td class="c-load" data-label="装柜/验货">
-            <button class="load-btn ${r.loaded ? 'on' : ''}" data-act="toggleLoad" data-seq="${r.seq}" title="点击标记/取消装柜验货">${r.loaded ? '已标记' : '标记'}</button>
-          </td>
           <td class="c-source src" data-label="数据来源">${esc(r.source)}</td>
-          <td class="c-del"><button class="del-btn" data-act="delete" data-seq="${r.seq}">删除</button></td>
-        </tr>`).join('') : `<tr class="empty-row"><td colspan="19">${
+        </tr>`).join('') : `<tr class="empty-row"><td colspan="18">${
           expired
             ? '今日计划尚未生成（每天约 15:30 产出），页面会自动刷新加载新数据'
             : '当前筛选条件下没有数据'
@@ -1551,9 +1550,6 @@
         lastChkIdx = idx;
         return;
       }
-      const btn = e.target.closest('button[data-act="delete"]');
-      if (!btn) return;
-      deleteSeqs([Number(btn.dataset.seq)]);
     });
 
     /* ---------- 物料齐套时间：直接在单元格输入 ---------- */
