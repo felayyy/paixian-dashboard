@@ -133,27 +133,32 @@
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
     .modal-hint { min-height: 16px; margin-top: 8px; font-size: 12px; color: #b42318; white-space: pre-line; line-height: 1.7; }
     /* 已删除列表 */
-    .del-modal-card { width: 620px; max-width: calc(100vw - 24px); }
+    .del-modal-card { width: 780px; max-width: calc(100vw - 24px); }
     .del-count { color: var(--muted); font-weight: 400; font-size: 12px; }
-    .del-list {
-      max-height: 54vh; overflow: auto; margin-top: 4px;
+    .del-scroll {
+      max-height: 56vh; overflow: auto; margin-top: 4px;
       border: 1px solid var(--line); border-radius: 8px;
     }
-    .del-item {
-      display: flex; align-items: center; gap: 10px;
-      padding: 9px 10px; border-bottom: 1px solid #f0f2f4; font-size: 12.5px;
+    .del-table { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+    .del-table thead th {
+      position: sticky; top: 0; z-index: 2;
+      background: #fafbfc; color: var(--muted); font-weight: 600;
+      text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
     }
-    .del-item:last-child { border-bottom: none; }
-    .del-item:hover { background: #fafbfc; }
-    .del-main { flex: 1 1 auto; min-width: 0; }
-    .del-title {
-      font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    .del-table tbody td {
+      padding: 7px 8px; border-bottom: 1px solid #f0f2f4;
+      white-space: nowrap; vertical-align: middle;
     }
-    .del-sub {
-      color: var(--muted); font-size: 11.5px; margin-top: 3px;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    .del-table tbody tr:last-child td { border-bottom: none; }
+    .del-table tbody tr:nth-child(even) { background: #fcfcfd; }
+    .del-table tbody tr:hover { background: #f3f6fd; }
+    .del-table .num { text-align: right; }
+    .del-table .del-cell-order { font-weight: 600; }
+    .del-table .del-cell-spec {
+      max-width: 150px; overflow: hidden; text-overflow: ellipsis;
     }
-    .del-item button { height: 26px; padding: 0 10px; font-size: 12px; flex: 0 0 auto; }
+    .del-table .del-cell-act { text-align: right; }
+    .del-table button { height: 24px; padding: 0 9px; font-size: 11.5px; }
     .del-empty { padding: 28px 12px; text-align: center; color: var(--muted); font-size: 12.5px; }
     .table-wrap {
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
@@ -309,6 +314,13 @@
         border-color: #e4e7eb; background: #fafbfc;
       }
       .del-btn { height: 32px; padding: 0 12px; font-size: 13px; }
+      /* 已删除弹窗内的表格保持紧凑，可横向滑动 */
+      .del-scroll { max-height: 60vh; }
+      .del-table { min-width: 620px; font-size: 12px; }
+      .del-table thead th { padding: 7px 8px; }
+      .del-table tbody td { padding: 7px 8px; }
+      .del-table .del-cell-spec { max-width: 120px; }
+      .del-table button { height: 28px; padding: 0 10px; font-size: 12px; }
       tbody tr.empty-row { display: block; }
       tbody tr.empty-row td { display: block; padding: 28px 8px; text-align: center; }
       tbody tr.empty-row td::before { display: none; }
@@ -422,7 +434,7 @@
     <div class="modal-card del-modal-card">
       <h3>已删除的计划 <span class="del-count" id="delCount"></span></h3>
       <p>这些计划已从表格中移除，可单独或全部恢复（恢复后回到原批次末尾）。</p>
-      <div class="del-list" id="delList"></div>
+      <div class="del-scroll" id="delList"></div>
       <div class="modal-actions">
         <button id="delRestoreAll">全部恢复</button>
         <button id="delModalClose" class="primary">关闭</button>
@@ -1396,17 +1408,29 @@
         return;
       }
       // 最近删除的排在前面
-      delListEl.innerHTML = deletedRows.slice().reverse().map(r => `
-        <div class="del-item">
-          <div class="del-main">
-            <div class="del-title">${esc(r.order || r.sku || '（无订单号）')}</div>
-            <div class="del-sub">${esc([
-              r.sku, r.line ? `${r.line} 线` : '', r.customer, r.style, r.spec,
-              `线工时 ${r.hours ?? 0}d`, `预计 ${r.date || '-'}`
-            ].filter(Boolean).join(' · '))}</div>
-          </div>
-          <button data-act="restoreOne" data-seq="${r.seq}">恢复</button>
-        </div>`).join('');
+      delListEl.innerHTML = `
+        <table class="del-table">
+          <thead>
+            <tr>
+              <th>订单号</th><th>成品编码</th><th>线体</th><th>客户</th>
+              <th>款号</th><th>规格</th><th class="num">线工时</th><th>预计生产</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${deletedRows.slice().reverse().map(r => `
+              <tr>
+                <td class="del-cell-order">${esc(r.order || '—')}</td>
+                <td>${esc(r.sku || '')}</td>
+                <td>${esc(r.line === '' || r.line == null ? '' : r.line)}</td>
+                <td>${esc(r.customer || '')}</td>
+                <td>${esc(r.style || '')}</td>
+                <td class="del-cell-spec" title="${esc(r.spec)}">${esc(r.spec || '')}</td>
+                <td class="num">${r.hours ?? 0}</td>
+                <td>${esc(r.date || '')}</td>
+                <td class="del-cell-act"><button data-act="restoreOne" data-seq="${r.seq}">恢复</button></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
     }
 
     function openDelModal() {
