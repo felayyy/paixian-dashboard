@@ -12,6 +12,7 @@
 """
 import argparse
 import base64
+import gzip
 import json
 import os
 import re
@@ -160,16 +161,23 @@ def push(commit_msg, files):
 
 
 def encrypt_payload(payload: dict, password: str):
-    """用 PBKDF2-SHA256 派生密钥，AES-GCM 加密；输出与前端解密逻辑一致的结构。"""
+    """先 gzip 再 AES-GCM 加密；输出与前端解密逻辑一致的结构。
+
+    顺序很重要：加密后再压缩是无效的（密文是随机字节），
+    所以必须「压缩 → 加密」。业务数据高度重复（订单号/客户/规格反复出现），
+    压缩后体积通常只剩 1/4~1/5，国内访问 GitHub Pages 会快很多。
+    """
     salt = os.urandom(16)
     iv = os.urandom(12)
     iterations = 200_000
     kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=iterations)
     key = kdf.derive(password.encode("utf-8"))
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    ct = AESGCM(key).encrypt(iv, raw, None)
+    packed = gzip.compress(raw, 9)
+    ct = AESGCM(key).encrypt(iv, packed, None)
     b64 = lambda b: base64.b64encode(b).decode("ascii")
-    return {"v": 1, "iter": iterations, "salt": b64(salt), "iv": b64(iv), "data": b64(ct)}
+    # v=2 表示密文里是 gzip 压缩流，前端需先 gunzip 再解析
+    return {"v": 2, "iter": iterations, "salt": b64(salt), "iv": b64(iv), "data": b64(ct)}
 
 
 def resolve_password(cli_value):

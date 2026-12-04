@@ -460,11 +460,25 @@
   <script>
     /* ---------- 加载加密数据 ----------
        GitHub Pages 对静态文件返回 max-age=600，直接 <script src="data.js"> 可能命中
-       10 分钟前的旧缓存，导致「一会是新数据一会是旧数据」。这里加唯一参数强制取最新。 */
-    function loadDataScript() {
+       10 分钟前的旧缓存。但每次都用随机时间戳，会让缓存完全失效、每次都重新下载 200KB。
+       折中：先取 version.json（很小，已禁缓存）拿到数据版本，用它作为 data.js 的查询参数。
+       同一版本命中浏览器缓存（秒开），版本变了才重新下载。 */
+    async function dataVersionKey() {
+      try {
+        const res = await fetch('version.json?_=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          const v = await res.json();
+          if (v && v.generatedAt) return encodeURIComponent(String(v.sourceFile || '') + '|' + v.generatedAt);
+        }
+      } catch (e) {}
+      return '';  // 取不到版本就退回原地址（靠 max-age=600 自然过期）
+    }
+    async function loadDataScript() {
+      const key = await dataVersionKey();
+      const src = 'data.js' + (key ? '?v=' + key : '');
       return new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = 'data.js?v=' + Date.now();
+        s.src = src;
         s.onload = () => resolve();
         s.onerror = () => reject(new Error('data.js 加载失败，请刷新重试'));
         document.head.appendChild(s);
@@ -505,9 +519,20 @@
       const key = await crypto.subtle.deriveKey(
         { name: 'PBKDF2', salt: b64(ENC.salt), iterations: ENC.iter, hash: 'SHA-256' },
         base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-      const plain = await crypto.subtle.decrypt(
+      let plain = await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: b64(ENC.iv) }, key, b64(ENC.data));
+      // v2：密文是 gzip 压缩流，先解压再解析（大幅减小下载体积）
+      if (ENC.v >= 2) plain = await gunzip(plain);
       return JSON.parse(new TextDecoder().decode(plain));
+    }
+
+    async function gunzip(bytes) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('当前浏览器过旧，不支持解压，请升级浏览器');
+      }
+      const ds = new DecompressionStream('gzip');
+      const stream = new Blob([bytes]).stream().pipeThrough(ds);
+      return new Uint8Array(await new Response(stream).arrayBuffer());
     }
 
     function rememberPwd(pwd) {
