@@ -192,6 +192,15 @@
     tbody tr.dragging { opacity: .35; }
     tbody tr.drop-before td { box-shadow: inset 0 2px 0 var(--blue); }
     tbody tr.drop-after td { box-shadow: inset 0 -2px 0 var(--blue); }
+    /* 线体分组标题行 */
+    tbody tr.group-row td {
+      background: #eef1f5 !important; border-bottom: 1px solid #dde2e8;
+      padding: 7px 10px; font-size: 12px; font-weight: 600; color: var(--ink);
+      position: sticky; top: 37px; z-index: 2;
+    }
+    tbody tr.group-row:hover td { background: #eef1f5 !important; }
+    .group-line { font-size: 12.5px; }
+    .group-stat { margin-left: 10px; font-weight: 400; color: var(--muted); font-size: 11.5px; }
     .row-chk { width: 14px; height: 14px; padding: 0; margin: 0 6px 0 0; vertical-align: middle; cursor: pointer; accent-color: var(--blue); }
     .grip {
       display: inline-block; cursor: grab; color: #b6bcc4; font-size: 13px;
@@ -333,6 +342,19 @@
       tbody tr.empty-row { display: block; }
       tbody tr.empty-row td { display: block; padding: 28px 8px; text-align: center; }
       tbody tr.empty-row td::before { display: none; }
+      /* 分组标题在卡片布局下为整行条 */
+      tbody tr.group-row {
+        display: block; padding: 0; margin-bottom: 8px;
+        background: transparent; border: none;
+      }
+      tbody tr.group-row td {
+        display: block; position: static; padding: 8px 12px;
+        background: #eef1f5 !important; border-radius: 8px;
+        box-shadow: none !important;
+      }
+      tbody tr.group-row td::before { display: none; }
+      .group-line { font-size: 13px; }
+      .group-stat { display: block; margin: 2px 0 0; font-size: 11.5px; }
       .pager {
         position: sticky; bottom: 0; z-index: 5;
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -1095,14 +1117,70 @@
         if (s && ![r.order, r.customer, r.style, r.spec, r.sku, r.readyTime].join(' ').toLowerCase().includes(s)) return false;
         return true;
       });
+      // 按线体分组排序：线号升序（301→310…），组内保持 rows 中的相对顺序
+      filtered = groupByLine(filtered);
       if (resetPage) page = 1;
       if ((page - 1) * pageSize >= filtered.length && page > 1) page = 1;
       renderTable();
     }
+    // 线体排序键：数字线号升序，空线体/非数字排最后
+    const lineSortKey = r => {
+      const s = String(r.line ?? '').trim();
+      const n = Number(s);
+      return s !== '' && Number.isFinite(n) ? n : Infinity;
+    };
+    function groupByLine(list) {
+      const withIdx = list.map((r, i) => ({ r, i }));
+      withIdx.sort((a, b) => {
+        const ka = lineSortKey(a.r), kb = lineSortKey(b.r);
+        if (ka !== kb) return ka - kb;
+        return a.i - b.i;   // 同线保持原顺序（稳定）
+      });
+      return withIdx.map(x => x.r);
+    }
     function renderTable() {
       const start = (page - 1) * pageSize;
       const slice = filtered.slice(start, start + pageSize);
-      tbody.innerHTML = slice.length ? slice.map(r => `
+      // 全量（当前筛选）按线体汇总：条数与线工时合计
+      const lineStat = new Map();
+      filtered.forEach(r => {
+        const k = String(r.line ?? '').trim();
+        const cur = lineStat.get(k) || { count: 0, hours: 0 };
+        cur.count += 1;
+        cur.hours += Number(r.hours) || 0;
+        lineStat.set(k, cur);
+      });
+      const parts = [];
+      let curLine = null;
+      slice.forEach(r => {
+        const key = String(r.line ?? '').trim();
+        if (key !== curLine) {
+          curLine = key;
+          // 每组标题插在该组第一行之前
+          const st = lineStat.get(curLine) || { count: 0, hours: 0 };
+          parts.push(`<tr class="group-row" data-group-line="${esc(curLine)}">
+            <td colspan="18">
+              <span class="group-line">${esc(curLine === '' ? '未分线' : curLine + ' 线')}</span>
+              <span class="group-stat">${st.count} 条 · 线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(st.hours)} d</span>
+            </td>
+          </tr>`);
+        }
+        parts.push(rowHtml(r));
+      });
+      tbody.innerHTML = slice.length ? parts.join('') : `<tr class="empty-row"><td colspan="18">${
+          expired
+            ? '今日计划尚未生成（每天约 15:30 产出），页面会自动刷新加载新数据'
+            : '当前筛选条件下没有数据'
+        }</td></tr>`;
+      const end = Math.min(start + pageSize, filtered.length);
+      document.getElementById('pageInfo').textContent = `共 ${fmt.format(filtered.length)} 条，当前 ${filtered.length ? start + 1 : 0}-${end}`;
+      document.getElementById('prevBtn').disabled = page <= 1;
+      document.getElementById('nextBtn').disabled = end >= filtered.length;
+      syncAllChk();
+      refreshStatus();
+    }
+    function rowHtml(r) {
+      return `
         <tr data-seq="${r.seq}" class="${selected.has(r.seq) ? 'sel' : ''}">
           <td class="sel-cell">
             <input type="checkbox" class="row-chk" data-seq="${r.seq}" ${selected.has(r.seq) ? 'checked' : ''}>
@@ -1135,17 +1213,7 @@
           <td class="c-tail num" data-label="尾数"><input class="cell-input num-input" type="number" min="0" step="any" data-act="tailQty" data-seq="${r.seq}" value="${r.tailQty ?? 0}"></td>
           <td class="c-hours num" data-label="线工时(d)"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
           <td class="c-source src" data-label="数据来源">${esc(r.source)}</td>
-        </tr>`).join('') : `<tr class="empty-row"><td colspan="18">${
-          expired
-            ? '今日计划尚未生成（每天约 15:30 产出），页面会自动刷新加载新数据'
-            : '当前筛选条件下没有数据'
-        }</td></tr>`;
-      const end = Math.min(start + pageSize, filtered.length);
-      document.getElementById('pageInfo').textContent = `共 ${fmt.format(filtered.length)} 条，当前 ${filtered.length ? start + 1 : 0}-${end}`;
-      document.getElementById('prevBtn').disabled = page <= 1;
-      document.getElementById('nextBtn').disabled = end >= filtered.length;
-      syncAllChk();
-      refreshStatus();
+        </tr>`;
     }
     function visibleSeqs() {
       return [...tbody.querySelectorAll('tr[data-seq]')].map(tr => Number(tr.dataset.seq));
@@ -1738,6 +1806,13 @@
       // 卡片布局下去掉表格行间隙带来的空档：按 Y 坐标找最近的可见行，而不是 elementFromPoint
       const tr = rowAtPoint(e.clientX, e.clientY);
       if (!tr || active.group.has(Number(tr.dataset.seq))) return;
+      // 已按线体分组排序：只能在本线内调整顺序，跨线请拖到线体胶囊或改下拉框
+      const srcRow = rows.find(r => r.seq === active.seq) || rows.find(r => active.group.has(r.seq));
+      const dstRow = rows.find(r => r.seq === Number(tr.dataset.seq));
+      if (srcRow && dstRow && String(srcRow.line ?? '').trim() !== String(dstRow.line ?? '').trim()) {
+        dropAt = null;
+        return;
+      }
       const rect = tr.getBoundingClientRect();
       const after = e.clientY > rect.top + rect.height / 2;
       tr.classList.add(after ? 'drop-after' : 'drop-before');
