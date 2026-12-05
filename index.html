@@ -834,6 +834,8 @@
 
     async function pushNow() {
       if (!token) return;
+      // 数据已过期：表格是空的，不能把空计划覆盖到云端
+      if (expired) { setSync('', '等待今日计划'); return; }
       if (pushing) { dirtyAgain = true; return; }
       pushing = true;
       dirtyAgain = false;
@@ -928,7 +930,8 @@
     }
 
     function applyRemoteState(remote) {
-      rows = (remote.rows || []).map(hydrate);
+      // 数据已过期：旧批次计划不写回表格，避免改了却无法保存的误操作
+      if (expired) return;      rows = (remote.rows || []).map(hydrate);
       deletedRows = (remote.deletedRows || []).map(hydrate);
       history.length = 0;
       selected.clear();
@@ -1001,7 +1004,9 @@
       setSync('busy', '正在连接…');
       try {
         const remote = await ghRead();
-        if (remote && remote.base === BASE_ID) {
+        if (expired) {
+          setSync('', '等待今日计划');
+        } else if (remote && remote.base === BASE_ID) {
           applyRemoteState(remote);
           setSync('ok', '已载入云端计划');
         } else {
