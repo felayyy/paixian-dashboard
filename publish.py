@@ -50,6 +50,10 @@ FIELD_MAP = [
     ("hours", "线工时"),
     ("source", "数据来源"),
 ]
+# 可选列：老表可能没有，缺了不报错
+OPTIONAL_MAP = [
+    ("loadingMark", "是否装柜/验货"),
+]
 NUM_FIELDS = {"orderQty", "planQty", "doneQty", "tailQty", "hours"}
 
 
@@ -74,6 +78,7 @@ def read_merged(path):
         if name not in header:
             raise SystemExit(f"合并表缺少列：{name}（实际表头 {header}）")
         col[key] = header.index(name)
+    opt = {key: header.index(name) for key, name in OPTIONAL_MAP if name in header}
 
     def cell(v):
         if v is None:
@@ -99,6 +104,12 @@ def read_merged(path):
             idx = col[key]
             raw = row[idx] if idx < len(row) else None
             rec[key] = num(raw) if key in NUM_FIELDS else cell(raw)
+        # 装柜/验货：合并表里是「是」/空，页面用布尔字段 loaded
+        rec["loaded"] = False
+        if "loadingMark" in opt:
+            idx = opt["loadingMark"]
+            raw = row[idx] if idx < len(row) else None
+            rec["loaded"] = str(raw or "").strip() in ("是", "已标记", "Y", "1", "true", "True")
         if not rec["order"] and not rec["sku"]:
             continue
         out.append(rec)
@@ -112,7 +123,7 @@ def plan_range(path: Path):
     return [ds[0], ds[-1]]
 
 
-def build_payload(xlsx: Path):
+def build_payload(xlsx: Path, generated_at=None, rev=None):
     sheet, rows = read_merged(xlsx)
     rng = plan_range(xlsx)
     tail_name = latest("input/产线尾数计划明细_*.xlsx")
@@ -122,7 +133,10 @@ def build_payload(xlsx: Path):
         "title": "排线明细",
         "sourceFile": xlsx.name,
         "sheet": sheet,
-        "generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        # generatedAt 是「批次标识」的一部分：沿用它，页面上已有的调整才不会被重置
+        "generatedAt": generated_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        # rev 每次发布都变：用于 data.js 缓存破坏 + 页面判断「同一批次但内容更新」
+        "rev": rev or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "planRange": rng,
         "sourceFiles": {
             "tail": tail_name.name if tail_name else "",
@@ -201,6 +215,9 @@ def main():
     ap.add_argument("--xlsx", default=None, help="合并表路径（默认取 output 下最新一份）")
     ap.add_argument("--no-push", action="store_true", help="只生成 data.js，不提交推送")
     ap.add_argument("--password", default=None, help="访问口令（默认读环境变量 PAXIAN_PASSWORD 或 config.json）")
+    ap.add_argument("--keep-batch", action="store_true",
+                    help="沿用线上现有批次标识（sourceFile + generatedAt），只更新内容；"
+                         "用于装柜标记等增量更新，避免重置页面上已有的调整")
     args = ap.parse_args()
 
     password = resolve_password(args.password)
@@ -211,27 +228,51 @@ def main():
     if not xlsx or not xlsx.exists():
         raise SystemExit("未找到 排线明细合并_*.xlsx，请先运行 run_all.py")
 
+    prev_ver = {}
+    ver_file = SITE_DIR / "version.json"
+    if args.keep_batch and ver_file.exists():
+        try:
+            prev_ver = json.loads(ver_file.read_text(encoding="utf-8"))
+        except Exception:
+            prev_ver = {}
+
+    if args.keep_batch:
+        if not prev_ver.get("generatedAt") or prev_ver.get("sourceFile") != xlsx.name:
+            raise SystemExit(
+                f"--keep-batch 要求线上批次与当前合并表一致：线上 {prev_ver.get('sourceFile')}，"
+                f"当前 {xlsx.name}。请改用不带 --keep-batch 的全量发布。")
+        log(f"沿用批次标识：{prev_ver['sourceFile']} | {prev_ver['generatedAt']}")
+
     log(f"读取合并表：{xlsx.name}")
-    payload = build_payload(xlsx)
+    payload = build_payload(
+        xlsx,
+        generated_at=prev_ver.get("generatedAt") if args.keep_batch else None,
+    )
     enc = encrypt_payload(payload, password)
     js = "window.ENC_DATA = " + json.dumps(enc, separators=(",", ":")) + ";\n"
     out = SITE_DIR / "data.js"
     out.write_text(js, encoding="utf-8")
-    log(f"已生成加密 data.js：{len(payload['rows'])} 条，排产区间 {payload['planRange'][0]} ~ {payload['planRange'][1]}")
+    loaded_cnt = sum(1 for r in payload["rows"] if r.get("loaded"))
+    log(f"已生成加密 data.js：{len(payload['rows'])} 条（装柜标记 {loaded_cnt} 条），"
+        f"排产区间 {payload['planRange'][0]} ~ {payload['planRange'][1]}")
 
     # 明文版本标记：页面靠它判断线上数据是否已换新（不含任何业务数据）
+    # rev 每次都变，用于 data.js 缓存破坏；同一批次内 rev 变化即「内容更新」
     ver = {
         "generatedAt": payload["generatedAt"],
+        "rev": payload["rev"],
         "sourceFile": payload["sourceFile"],
         "planRange": payload["planRange"],
         "rows": len(payload["rows"]),
+        "loaded": loaded_cnt,
     }
-    (SITE_DIR / "version.json").write_text(
+    ver_file.write_text(
         json.dumps(ver, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     if args.no_push:
         return 0
-    push(f"data: 更新排线明细 {payload['planRange'][0]} ~ {payload['planRange'][1]}",
+    tag = "（装柜标记更新）" if args.keep_batch else ""
+    push(f"data: 更新排线明细 {payload['planRange'][0]} ~ {payload['planRange'][1]}{tag}",
          ["data.js", "version.json"])
     return 0
 

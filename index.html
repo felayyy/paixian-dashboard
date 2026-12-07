@@ -265,74 +265,31 @@
       .pill-group::-webkit-scrollbar { display: none; }
       .pill-btn { flex: 0 0 auto; height: 30px; padding: 0 14px; font-size: 12.5px; }
       .day-note { font-size: 12px; padding: 10px 12px; }
-      /* 表格改为卡片 */
-      .table-wrap { overflow: visible; max-height: none; border: none; background: transparent; }
-      table { display: block; min-width: 0; width: 100%; font-size: 13px; }
-      thead { display: none; }
-      tbody { display: block; }
-      tbody tr {
-        display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px;
-        padding: 12px; margin-bottom: 10px;
-        background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+      /* 默认保持表格布局：容器内横向滑动，不改表格结构 */
+      .table-wrap { overflow: auto; max-height: none; }
+      table { font-size: 12px; min-width: 1770px; }
+      thead th { padding: 8px 8px; }
+      tbody td { padding: 6px 8px; }
+      tbody tr.group-row td { top: 34px; z-index: 3; }
+      /* 分组标题文字跟随横向滚动固定在左侧，避免滚到右边变成空白条 */
+      tbody tr.group-row td > .group-inner {
+        position: sticky; left: 10px; display: inline-block; white-space: nowrap;
       }
-      tbody tr:nth-child(even) { background: var(--card); }
-      tbody tr:hover { background: var(--card); }
-      tbody tr.sel { background: #eef4ff !important; border-color: #cfe0ff; }
-      tbody tr.sel td { box-shadow: none !important; }
-      tbody tr.dragging { opacity: .45; }
-      tbody tr.drop-before { border-top: 2px solid var(--blue); }
-      tbody tr.drop-after { border-bottom: 2px solid var(--blue); }
-      tbody tr.drop-before td, tbody tr.drop-after td { box-shadow: none !important; }
-      tbody td { display: block; padding: 0; border: none; white-space: normal; min-width: 0; }
-      tbody td::before {
-        content: attr(data-label); display: block;
-        color: var(--muted); font-size: 11px; line-height: 1.4; margin-bottom: 3px;
+      /* 首列（勾选框 + ⠿）固定在左侧，横向滑动时始终可点 */
+      thead th.sel-col, tbody td.sel-cell {
+        position: sticky; left: 0; z-index: 4;
       }
-      tbody td.sel-cell {
-        grid-area: 1 / 1 / 2 / 2; display: flex; align-items: center; gap: 8px;
-        min-width: 0;
-      }
-      tbody td.sel-cell::before { display: none; }
-      .card-meta {
-        display: block; flex: 1 1 auto; min-width: 0;
-        color: var(--muted); font-size: 12px;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      }
-      tbody td.c-load {
-        grid-area: 1 / 2 / 2 / 3; justify-self: end; align-self: center;
-      }
-      tbody td.c-load::before { display: none; }
-      .load-btn { height: 32px; padding: 0 14px; font-size: 13px; }
-      tbody td.c-ready { grid-area: 2 / 1 / 3 / 3; }
-      tbody td.c-line { grid-area: 3 / 1 / 4 / 2; }
-      tbody td.c-customer { grid-area: 3 / 2 / 4 / 3; }
-      tbody td.c-order { grid-area: 4 / 1 / 5 / 3; }
-      tbody td.c-sku { grid-area: 5 / 1 / 6 / 2; }
-      tbody td.c-orderqty { grid-area: 5 / 2 / 6 / 3; }
-      tbody td.c-spec { grid-area: 6 / 1 / 7 / 3; }
-      tbody td.c-plan { grid-area: 7 / 1 / 8 / 2; }
-      tbody td.c-done { grid-area: 7 / 2 / 8 / 3; }
-      tbody td.c-tail { grid-area: 8 / 1 / 9 / 2; }
-      tbody td.c-hours { grid-area: 8 / 2 / 9 / 3; }
-      tbody td.c-workers { grid-area: 9 / 1 / 10 / 2; }
-      tbody td.c-date, tbody td.c-category, tbody td.c-style,
-      tbody td.c-frame, tbody td.c-source { display: none; }
-      tbody td.c-order { font-weight: 600; font-size: 14px; }
-      .row-chk { width: 20px; height: 20px; margin: 0; }
-      .grip { font-size: 20px; padding: 8px 10px; margin: -8px 0 -8px -6px; touch-action: none; }
-      .ellipsis { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; word-break: break-all; }
-      .cell-input {
-        width: 100%; height: 34px; padding: 0 8px; font-size: 16px;
-        border-color: #e4e7eb; background: #fafbfc;
-      }
-      .cell-input:hover { border-color: #e4e7eb; }
-      .time-input, .num-input { width: 100%; text-align: left; }
-      .num { text-align: left; }
-      .line-text { display: none; }
-      .line-select {
-        display: block; width: 100%; height: 34px; font-size: 16px;
-        border-color: #e4e7eb; background: #fafbfc;
-      }
+      thead th.sel-col { background: #fafbfc; z-index: 5; }
+      tbody td.sel-cell { background: #ffffff; }
+      tbody tr:nth-child(even) td.sel-cell { background: #fcfcfd; }
+      tbody tr:hover td.sel-cell { background: #f3f6fd; }
+      tbody tr.sel td.sel-cell { background: #eef4ff; }
+      .row-chk { width: 18px; height: 18px; }
+      .grip { font-size: 18px; padding: 6px 8px; margin: -6px 0 -6px -4px; touch-action: none; }
+      .cell-input { font-size: 16px; height: 30px; }
+      .time-input { width: 96px; }
+      .num-input { width: 78px; }
+      .load-btn { height: 28px; padding: 0 10px; font-size: 12px; }
       /* 已删除弹窗内的表格保持紧凑，可横向滑动 */
       .del-scroll { max-height: 60vh; }
       .del-table { min-width: 620px; font-size: 12px; }
@@ -340,22 +297,98 @@
       .del-table tbody td { padding: 7px 8px; }
       .del-table .del-cell-spec { max-width: 120px; }
       .del-table button { height: 28px; padding: 0 10px; font-size: 12px; }
-      tbody tr.empty-row { display: block; }
-      tbody tr.empty-row td { display: block; padding: 28px 8px; text-align: center; }
-      tbody tr.empty-row td::before { display: none; }
-      /* 分组标题在卡片布局下为整行条 */
-      tbody tr.group-row {
+
+      /* 卡片视图：点工具栏「卡片」切换，行变卡片，列按 grid 排布 */
+      body.view-card .table-wrap { overflow: visible; max-height: none; border: none; background: transparent; }
+      body.view-card table { display: block; min-width: 0; width: 100%; font-size: 13px; }
+      body.view-card thead { display: none; }
+      body.view-card tbody { display: block; }
+      body.view-card tbody tr {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px;
+        padding: 12px; margin-bottom: 10px;
+        background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+      }
+      body.view-card tbody tr:nth-child(even) { background: var(--card); }
+      body.view-card tbody tr:hover { background: var(--card); }
+      body.view-card tbody tr.sel { background: #eef4ff !important; border-color: #cfe0ff; }
+      body.view-card tbody tr.sel td { box-shadow: none !important; }
+      body.view-card tbody tr.dragging { opacity: .45; }
+      body.view-card tbody tr.drop-before { border-top: 2px solid var(--blue); }
+      body.view-card tbody tr.drop-after { border-bottom: 2px solid var(--blue); }
+      body.view-card tbody tr.drop-before td, body.view-card tbody tr.drop-after td { box-shadow: none !important; }
+      body.view-card tbody td { display: block; padding: 0; border: none; white-space: normal; min-width: 0; }
+      body.view-card tbody td::before {
+        content: attr(data-label); display: block;
+        color: var(--muted); font-size: 11px; line-height: 1.4; margin-bottom: 3px;
+      }
+      body.view-card tbody td.sel-cell {
+        grid-area: 1 / 1 / 2 / 2; display: flex; align-items: center; gap: 8px;
+        min-width: 0; position: static;
+      }
+      body.view-card thead th.sel-col, body.view-card tbody td.sel-cell { position: static; }
+      body.view-card tbody td.sel-cell { background: transparent; }
+      body.view-card tbody td.sel-cell::before { display: none; }
+      body.view-card .card-meta {
+        display: block; flex: 1 1 auto; min-width: 0;
+        color: var(--muted); font-size: 12px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      body.view-card tbody td.c-load {
+        grid-area: 1 / 2 / 2 / 3; justify-self: end; align-self: center;
+      }
+      body.view-card tbody td.c-load::before { display: none; }
+      body.view-card .load-btn { height: 32px; padding: 0 14px; font-size: 13px; }
+      body.view-card tbody td.c-ready { grid-area: 2 / 1 / 3 / 3; }
+      body.view-card tbody td.c-line { grid-area: 3 / 1 / 4 / 2; }
+      body.view-card tbody td.c-customer { grid-area: 3 / 2 / 4 / 3; }
+      body.view-card tbody td.c-order { grid-area: 4 / 1 / 5 / 3; }
+      body.view-card tbody td.c-sku { grid-area: 5 / 1 / 6 / 2; }
+      body.view-card tbody td.c-orderqty { grid-area: 5 / 2 / 6 / 3; }
+      body.view-card tbody td.c-spec { grid-area: 6 / 1 / 7 / 3; }
+      body.view-card tbody td.c-plan { grid-area: 7 / 1 / 8 / 2; }
+      body.view-card tbody td.c-done { grid-area: 7 / 2 / 8 / 3; }
+      body.view-card tbody td.c-tail { grid-area: 8 / 1 / 9 / 2; }
+      body.view-card tbody td.c-hours { grid-area: 8 / 2 / 9 / 3; }
+      body.view-card tbody td.c-workers { grid-area: 9 / 1 / 10 / 2; }
+      body.view-card tbody td.c-date, body.view-card tbody td.c-category,
+      body.view-card tbody td.c-style, body.view-card tbody td.c-frame,
+      body.view-card tbody td.c-source { display: none; }
+      body.view-card tbody td.c-order { font-weight: 600; font-size: 14px; }
+      body.view-card .row-chk { width: 20px; height: 20px; margin: 0; }
+      body.view-card .grip { font-size: 20px; padding: 8px 10px; margin: -8px 0 -8px -6px; }
+      body.view-card .ellipsis { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; word-break: break-all; }
+      body.view-card .cell-input {
+        width: 100%; height: 34px; padding: 0 8px; font-size: 16px;
+        border-color: #e4e7eb; background: #fafbfc;
+      }
+      body.view-card .cell-input:hover { border-color: #e4e7eb; }
+      body.view-card .time-input, body.view-card .num-input { width: 100%; text-align: left; }
+      body.view-card .num { text-align: left; }
+      body.view-card .line-text { display: none; }
+      body.view-card .line-select {
+        display: block; width: 100%; height: 34px; font-size: 16px;
+        border-color: #e4e7eb; background: #fafbfc;
+      }
+      body.view-card tbody tr.empty-row { display: block; }
+      body.view-card tbody tr.empty-row td { display: block; padding: 28px 8px; text-align: center; }
+      body.view-card tbody tr.empty-row td::before { display: none; }
+      /* 分组标题在卡片视图下为整行条 */
+      body.view-card tbody tr.group-row {
         display: block; padding: 0; margin-bottom: 8px;
         background: transparent; border: none;
       }
-      tbody tr.group-row td {
+      body.view-card tbody tr.group-row td {
         display: block; position: static; padding: 8px 12px;
         background: #eef1f5 !important; border-radius: 8px;
         box-shadow: none !important;
       }
-      tbody tr.group-row td::before { display: none; }
-      .group-line { font-size: 13px; }
-      .group-stat { display: block; margin: 2px 0 0; font-size: 11.5px; }
+      body.view-card tbody tr.group-row td::before { display: none; }
+      body.view-card .group-line { font-size: 13px; }
+      body.view-card .group-stat { display: block; margin: 2px 0 0; font-size: 11.5px; }
+      body.view-card tbody tr.group-row td > .group-inner {
+        position: static; display: block; white-space: normal;
+      }
+      body.view-card tbody tr { padding: 10px; gap: 8px 10px; }
       .pager {
         position: sticky; bottom: 0; z-index: 5;
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -367,7 +400,7 @@
       .pager #pageInfo { flex: 1 0 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .pager select { height: 32px; font-size: 13px; }
       .pager button { height: 32px; padding: 0 12px; white-space: nowrap; }
-      tbody tr { padding: 10px; gap: 8px 10px; }
+      body.view-card tbody tr { padding: 10px; gap: 8px 10px; }
       .gate-card { width: calc(100vw - 32px); max-width: 340px; }
       .modal-card { width: calc(100vw - 24px); max-width: 440px; }
     }
@@ -408,16 +441,22 @@
   </header>
 
   <main class="main">
-    <p class="mobile-hint">点行可选（再点取消）；按住行首 ⠿ 拖动排序；线体用下拉框切换</p>
+    <p class="mobile-hint">勾选框或点行可选中（可多选）；按住行首 ⠿ 拖动排序；表格可左右滑动，点「卡片视图」切换</p>
     <div class="toolbar">
       <input id="search" type="search" placeholder="搜索订单号 / 客户 / 款号 / 规格">
       <select id="sourceFilter"><option value="">全部来源</option></select>
       <select id="categoryFilter"><option value="">全部品类</option></select>
+      <select id="sortSel" title="排序方式">
+        <option value="line">排序：线体分组</option>
+        <option value="date-asc">排序：预计生产时间 ↑</option>
+        <option value="date-desc">排序：预计生产时间 ↓</option>
+      </select>
       <button id="resetBtn">重置筛选</button>
       <button id="pullBtn" title="从云端读取最新保存的排线计划">载入云端最新</button>
       <button id="exportBtn" title="按当前筛选与排序导出 Excel">导出 Excel</button>
       <button id="allBtn" class="mobile-only">全选本页</button>
       <button id="unselBtn" class="mobile-only">取消选择</button>
+      <button id="viewBtn" class="mobile-only" title="切换表格 / 卡片视图">卡片视图</button>
       <span class="spacer"></span>
       <span class="sel-sum" id="selSum" hidden></span>
       <span class="status" id="editStatus"></span>
@@ -501,7 +540,10 @@
         const res = await fetch('version.json?_=' + Date.now(), { cache: 'no-store' });
         if (res.ok) {
           const v = await res.json();
-          if (v && v.generatedAt) return encodeURIComponent(String(v.sourceFile || '') + '|' + v.generatedAt);
+          // rev 每次发布都变：同一批次的增量更新（如装柜标记）也要重新下载 data.js
+          if (v && v.generatedAt) {
+            return encodeURIComponent(String(v.sourceFile || '') + '|' + v.generatedAt + '|' + (v.rev || ''));
+          }
         }
       } catch (e) {}
       return '';  // 取不到版本就退回原地址（靠 max-age=600 自然过期）
@@ -659,7 +701,12 @@
     let expiryAt = expiryOf(D.generatedAt);
     let expired = Date.now() >= expiryAt;
 
-    const originalRows = D.rows.map((r, i) => ({ ...r, seq: i, readyTime: todayMD, loaded: false, workers: 0 }));
+    // 315 线不在展示范围（300–312），直接过滤掉
+    const HIDDEN_LINES = new Set(['315']);
+    const isHiddenLine = r => HIDDEN_LINES.has(String(r.line ?? '').trim());
+    const originalRows = D.rows
+      .filter(r => !isHiddenLine(r))
+      .map((r, i) => ({ ...r, seq: i, readyTime: todayMD, loaded: r.loaded === true, workers: 0 }));
     // 旧数据缺少该字段时补当天；用户清空后的空值保留
     const hydrate = r => ({
       ...r,
@@ -668,24 +715,61 @@
       workers: Number(r.workers) || 0,
       seq: Number(r.seq) || 0
     });
+
+    /* 装柜/验货：流水线（15:50 / 17:50 装柜计划同步）命中的行会随 data.js 一起下发。
+       规则是「只增不删」：新一版装柜数据到来时，只把新命中的行标上，
+       从不清除任何已有标记；手工取消的标记在同一版数据内不会被反复恢复。
+       用 rev 记录「已套用过哪一版装柜数据」，避免每次重载都重新套用。 */
+    const MARKS_KEY = STORAGE_KEY + '-marks-rev';
+    const pipelineMarks = new Set(originalRows.filter(r => r.loaded).map(r => r.seq));
+    let pendingMarksSave = false;
+    const marksPending = () => {
+      let seen = '';
+      try { seen = localStorage.getItem(MARKS_KEY) || ''; } catch (e) {}
+      return seen !== String(D.rev || '');
+    };
+    const markMarksApplied = () => {
+      try { localStorage.setItem(MARKS_KEY, String(D.rev || '')); } catch (e) {}
+    };
+    const applyPipelineMarks = list =>
+      list.map(r => (pipelineMarks.has(r.seq) ? { ...r, loaded: true } : r));
+
     function loadState() {
-      if (expired) return { rows: [], deletedRows: [] };
+      if (expired) return { rows: [], deletedRows: [], fromLocal: false };
+      const pending = marksPending();
       try {
         const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
         if (s && Array.isArray(s.rows) && Array.isArray(s.deletedRows)) {
-          return { rows: s.rows.map(hydrate), deletedRows: s.deletedRows.map(hydrate) };
+          if (!pending) return { rows: s.rows.map(hydrate), deletedRows: s.deletedRows.map(hydrate), fromLocal: true };
+          // 新一版装柜数据：只增不删地补上标记
+          markMarksApplied();
+          pendingMarksSave = true;
+          return {
+            rows: applyPipelineMarks(s.rows.map(hydrate)),
+            deletedRows: applyPipelineMarks(s.deletedRows.map(hydrate)),
+            fromLocal: true
+          };
         }
       } catch (e) {}
-      return { rows: originalRows.map(r => ({ ...r })), deletedRows: [] };
+      markMarksApplied();
+      return { rows: originalRows.map(r => ({ ...r })), deletedRows: [], fromLocal: false };
     }
     const initial = loadState();
     let rows = initial.rows;
     let deletedRows = initial.deletedRows;
+    // 本地已有改动时，自动启动的云端读取不能覆盖它（否则删掉的行会「复活」）
+    const hasLocalEdits = initial.fromLocal;
+    // 记录本地最后修改时间：云端比它旧就说明本地是最新，不能被覆盖
+    const LOCAL_TS_KEY = STORAGE_KEY + '-ts';
+    let localTs = 0;
+    try { localTs = Number(localStorage.getItem(LOCAL_TS_KEY)) || 0; } catch (e) {}
     const saveState = () => {
       if (expired) return;
+      try { localStorage.setItem(LOCAL_TS_KEY, String(Date.now())); } catch (e) {}
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows, deletedRows }));
       schedulePush();
     };
+    if (pendingMarksSave) { pendingMarksSave = false; saveState(); }
 
     /* ---------- 云端同步：私有仓库 plan.json ---------- */
     const SYNC = { owner: 'felayyy', repo: 'paixian-plan-data', branch: 'main', path: 'plan.json' };
@@ -882,6 +966,17 @@
           return;
         }
         if (!force && remote.updatedAt && remote.updatedAt === payloadNow().updatedAt) return;
+        // 自动读取（页面启动 / 回到前台）时，本地改动优先：
+        // 云端记录比本地最后修改旧，就说明本地是最新的，不能被覆盖，
+        // 否则刚删除的行会「复活」。
+        if (!force && hasLocalEdits) {
+          const remoteTs = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
+          if (!remoteTs || remoteTs <= localTs) {
+            setSync('ok', '已是最新（本地）');
+            pullBtn.hidden = false;
+            return;
+          }
+        }
         applyRemoteState(remote);
         setSync('ok', '已载入云端计划');
         pullBtn.hidden = true;
@@ -931,8 +1026,11 @@
 
     function applyRemoteState(remote) {
       // 数据已过期：旧批次计划不写回表格，避免改了却无法保存的误操作
-      if (expired) return;      rows = (remote.rows || []).map(hydrate);
-      deletedRows = (remote.deletedRows || []).map(hydrate);
+      if (expired) return;
+      // 流水线新命中的装柜标记：只增不删，不清除页面已有的手工标记
+      rows = applyPipelineMarks((remote.rows || []).map(hydrate));
+      deletedRows = applyPipelineMarks((remote.deletedRows || []).map(hydrate));
+      markMarksApplied();
       history.length = 0;
       selected.clear();
       lastChkIdx = -1;
@@ -1071,6 +1169,7 @@
     const search = document.getElementById('search');
     const sourceFilter = document.getElementById('sourceFilter');
     const categoryFilter = document.getElementById('categoryFilter');
+    const sortSel = document.getElementById('sortSel');
     const linePills = document.getElementById('linePills');
     const tbody = document.getElementById('tbody');
     const lineOptions = Array.from({ length: 13 }, (_, i) => 300 + i);
@@ -1124,8 +1223,21 @@
         if (s && ![r.order, r.customer, r.style, r.spec, r.sku, r.readyTime].join(' ').toLowerCase().includes(s)) return false;
         return true;
       });
-      // 按线体分组排序：线号升序（301→310…），组内保持 rows 中的相对顺序
-      filtered = groupByLine(filtered);
+      // 排序：默认按线体分组；也可按预计生产时间升/降序（不分组）
+      const mode = sortSel.value;
+      if (mode === 'line') {
+        filtered = groupByLine(filtered);
+      } else {
+        const dir = mode === 'date-asc' ? 1 : -1;
+        filtered = filtered
+          .map((r, i) => ({ r, i }))
+          .sort((a, b) => {
+            const ka = dateSortKey(a.r), kb = dateSortKey(b.r);
+            if (ka !== kb) return (ka - kb) * dir;
+            return a.i - b.i;   // 同日期保持原顺序（稳定）
+          })
+          .map(x => x.r);
+      }
       if (resetPage) page = 1;
       if ((page - 1) * pageSize >= filtered.length && page > 1) page = 1;
       renderTable();
@@ -1135,6 +1247,13 @@
       const s = String(r.line ?? '').trim();
       const n = Number(s);
       return s !== '' && Number.isFinite(n) ? n : Infinity;
+    };
+    // 预计生产时间排序键：统一成 YYYYMMDD 数字；空值/非法值排最后
+    const dateSortKey = r => {
+      const s = String(r.date ?? '').trim();
+      const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s);
+      if (!m) return Infinity;
+      return +m[1] * 10000 + +m[2] * 100 + +m[3];
     };
     function groupByLine(list) {
       const withIdx = list.map((r, i) => ({ r, i }));
@@ -1160,17 +1279,19 @@
       });
       const parts = [];
       let curLine = null;
+      // 只有「线体分组」排序才插入分组标题行；按时间排序时不分组
+      const grouped = sortSel.value === 'line';
       slice.forEach(r => {
         const key = String(r.line ?? '').trim();
-        if (key !== curLine) {
+        if (grouped && key !== curLine) {
           curLine = key;
           // 每组标题插在该组第一行之前
           const st = lineStat.get(curLine) || { count: 0, hours: 0, workers: 0 };
           parts.push(`<tr class="group-row" data-group-line="${esc(curLine)}">
-            <td colspan="19">
+            <td colspan="19"><span class="group-inner">
               <span class="group-line">${esc(curLine === '' ? '未分线' : curLine + ' 线')}</span>
               <span class="group-stat">${st.count} 条 · 线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(st.hours)} d · 用人数合计 ${fmt.format(st.workers)} 人</span>
-            </td>
+            </span></td>
           </tr>`);
         }
         parts.push(rowHtml(r));
@@ -1259,7 +1380,12 @@
     }
 
     [search, sourceFilter, categoryFilter].forEach(el => el.addEventListener('input', () => applyFilter()));
-    document.getElementById('resetBtn').addEventListener('click', () => {      search.value = ''; sourceFilter.value = ''; categoryFilter.value = ''; activeLine = ''; renderLinePills(); applyFilter();
+    sortSel.addEventListener('change', () => {
+      applyFilter();
+      // 已删除弹窗的排序与主表保持一致：开着时同步重绘
+      if (delModal.classList.contains('open')) renderDelList();
+    });
+    document.getElementById('resetBtn').addEventListener('click', () => {      search.value = ''; sourceFilter.value = ''; categoryFilter.value = ''; sortSel.value = 'line'; activeLine = ''; renderLinePills(); applyFilter();
     });
     document.getElementById('prevBtn').addEventListener('click', () => { if (page > 1) { page--; renderTable(); } });
     document.getElementById('nextBtn').addEventListener('click', () => { if (page * pageSize < filtered.length) { page++; renderTable(); } });
@@ -1500,6 +1626,21 @@
       selected.clear();
       paintSelection();
     });
+
+    /* ---------- 手机端视图切换：表格（默认）/ 卡片 ---------- */
+    const VIEW_KEY = 'schedule-dashboard-view';
+    const viewBtn = document.getElementById('viewBtn');
+    const setView = mode => {
+      document.body.classList.toggle('view-card', mode === 'card');
+      viewBtn.textContent = mode === 'card' ? '表格视图' : '卡片视图';
+      try { localStorage.setItem(VIEW_KEY, mode); } catch (e) {}
+      // 切换布局后重新渲染，保证分组标题与列宽正确
+      renderTable();
+    };
+    let savedView = 'table';
+    try { savedView = localStorage.getItem(VIEW_KEY) || 'table'; } catch (e) {}
+    viewBtn.addEventListener('click', () =>
+      setView(document.body.classList.contains('view-card') ? 'table' : 'card'));
     document.getElementById('undoBtn').addEventListener('click', () => {
       const r = deletedRows.pop();
       if (!r) return;
@@ -1519,23 +1660,38 @@
         delListEl.innerHTML = '<div class="del-empty">暂无已删除的计划</div>';
         return;
       }
-      // 按线号分组：301→310 升序在前，其他线号按数字升序排在后面
+      // 排序：与主表一致。「线体分组」按线号升序、组内按预计生产时间升序；
+      // 「预计生产时间 ↑/↓」则不分组，全表按时间排。
       const lineKey = r => {
         const n = Number(String(r.line ?? '').trim());
         return Number.isFinite(n) && String(r.line ?? '').trim() !== '' ? n : Infinity;
       };
-      const sorted = deletedRows.slice().sort((a, b) => {
-        const ka = lineKey(a), kb = lineKey(b);
-        if (ka !== kb) return ka - kb;
+      const byDate = (a, b, dir) => {
+        const ka = dateSortKey(a), kb = dateSortKey(b);
+        if (ka !== kb) return (ka - kb) * dir;
         return a.seq - b.seq;
-      });
+      };
+      const mode = sortSel.value;
+      let sorted;
+      if (mode === 'line') {
+        sorted = deletedRows.slice().sort((a, b) => {
+          const ka = lineKey(a), kb = lineKey(b);
+          if (ka !== kb) return ka - kb;
+          return byDate(a, b, 1);
+        });
+      } else {
+        sorted = deletedRows.slice().sort((a, b) => byDate(a, b, mode === 'date-asc' ? 1 : -1));
+      }
       const groups = new Map();
       sorted.forEach(r => {
         const raw = String(r.line ?? '').trim();
-        if (!groups.has(raw)) groups.set(raw, []);
-        groups.get(raw).push(r);
+        // 按时间排序时不插分组标题行，保持与主表一致
+        const k = mode === 'line' ? raw : '__all__';
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(r);
       });
       const body = [...groups.entries()].map(([raw, list]) => `
+        ${mode === 'line' ? `
         <tr class="del-group-row">
           <td colspan="8">
             <span class="del-group-name">${esc(raw === '' ? '未分线' : raw + ' 线')}</span>
@@ -1544,7 +1700,7 @@
           <td class="del-cell-act">
             <button data-act="restoreGroup" data-line="${esc(raw)}">恢复本组</button>
           </td>
-        </tr>
+        </tr>` : ''}
         ${list.map(r => `
           <tr>
             <td class="del-cell-order">${esc(r.order || '—')}</td>
@@ -1919,6 +2075,9 @@
     refreshMeta();
     renderTable();
 
+    // 手机端恢复上次选择的视图（默认表格）
+    if (savedView === 'card') setView('card');
+
     // 数据过期时给出明确说明
     const dayNote = document.getElementById('dayNote');
     if (expired) {
@@ -1938,6 +2097,7 @@
     /* ---------- 每日刷新：数据换了版本自动重载 ---------- */
     // 当前页面用的这版数据标识；与线上 data.js 不一致说明定时任务已产出新数据
     const currentBase = BASE_ID;
+    const currentRev = String(D.rev || '');
     const RELOAD_KEY = 'schedule-dashboard-reload-for';
     let reloading = false;
 
@@ -1961,20 +2121,24 @@
         const ver = await res.json();
         if (!ver || !ver.generatedAt) return;
         const onlineBase = String(ver.sourceFile || '') + '|' + ver.generatedAt;
-        if (onlineBase === currentBase) {
+        const onlineRev = String(ver.rev || '');
+        const sameBatch = onlineBase === currentBase;
+        // 同批次但 rev 变了：装柜标记等增量更新，同样需要重载（本地调整不会丢）
+        if (sameBatch && onlineRev === currentRev) {
           try { sessionStorage.removeItem(RELOAD_KEY); } catch (e) {}
           return;
         }
+        const target = onlineBase + '|' + onlineRev;
         // 已经为这版数据重载过却仍是旧数据（CDN 还在同步），不再循环刷新
         let tried = '';
         try { tried = sessionStorage.getItem(RELOAD_KEY) || ''; } catch (e) {}
-        if (tried === onlineBase) {
+        if (tried === target) {
           flash('新计划已发布，正在同步，稍后自动刷新');
           return;
         }
         reloading = true;
-        try { sessionStorage.setItem(RELOAD_KEY, onlineBase); } catch (e) {}
-        flash('检测到今日新计划，正在加载…');
+        try { sessionStorage.setItem(RELOAD_KEY, target); } catch (e) {}
+        flash(sameBatch ? '装柜标记已更新，正在加载…' : '检测到今日新计划，正在加载…');
         // 带唯一参数重载，绕开 GitHub Pages 的 10 分钟 HTML 缓存
         setTimeout(() => {
           const u = new URL(location.href);
