@@ -133,13 +133,13 @@
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
     .modal-hint { min-height: 16px; margin-top: 8px; font-size: 12px; color: #b42318; white-space: pre-line; line-height: 1.7; }
     /* 已删除列表 */
-    .del-modal-card { width: 780px; max-width: calc(100vw - 24px); }
+    .del-modal-card { width: 980px; max-width: calc(100vw - 24px); }
     .del-count { color: var(--muted); font-weight: 400; font-size: 12px; }
     .del-scroll {
       max-height: 56vh; overflow: auto; margin-top: 4px;
       border: 1px solid var(--line); border-radius: 8px;
     }
-    .del-table { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+    .del-table { width: 100%; min-width: 1180px; border-collapse: separate; border-spacing: 0; font-size: 12px; }
     .del-table thead th {
       position: sticky; top: 0; z-index: 2;
       background: #fafbfc; color: var(--muted); font-weight: 600;
@@ -158,6 +158,18 @@
       max-width: 150px; overflow: hidden; text-overflow: ellipsis;
     }
     .del-table .del-cell-act { text-align: right; }
+    .del-table tbody tr.del-row { cursor: default; }
+    .del-table tbody tr.del-row.sel { background: #eef4ff !important; }
+    .del-table tbody tr.del-row.sel td { box-shadow: inset 0 1px 0 #cfe0ff, inset 0 -1px 0 #cfe0ff; }
+    .del-table tbody tr.del-row.sel td:first-child { box-shadow: inset 3px 0 0 var(--blue), inset 0 1px 0 #cfe0ff, inset 0 -1px 0 #cfe0ff; }
+    .del-cell-sel { width: 34px; text-align: center; }
+    .del-cell-load .load-tag { display: inline-block; height: 20px; line-height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; background: #eef4ff; color: var(--blue); border: 1px solid #cfe0ff; }
+    .del-cell-load .load-tag.off { background: #f6f7f9; color: var(--muted); border-color: var(--line); }
+    .del-table .del-cell-ell { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+    .del-selinfo { margin-right: auto; font-size: 12px; color: var(--muted); align-self: center; }
+    .del-selinfo b { color: var(--ink); font-weight: 600; }
+    .del-restore-sel { color: var(--blue); border-color: #cfe0ff; }
+    .del-restore-sel:hover:not(:disabled) { background: #eef4ff; }
     .del-table .del-group-row td {
       background: #f4f6f8; border-bottom: 1px solid var(--line);
       padding: 6px 8px; font-weight: 600;
@@ -252,7 +264,7 @@
       .toolbar button { height: 32px; padding: 0 9px; font-size: 12px; flex: 0 0 auto; }
       .toolbar .spacer { display: none; }
       #editStatus { width: 100%; order: 90; font-size: 11.5px; }
-      #resetBtn, #pullBtn { flex: 1 1 30%; }
+      #resetBtn { flex: 1 1 30%; }
       #editStatus { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .sel-sum { order: 89; }
       .mobile-only { display: inline-flex !important; align-items: center; justify-content: center; }
@@ -292,11 +304,14 @@
       .load-btn { height: 28px; padding: 0 10px; font-size: 12px; }
       /* 已删除弹窗内的表格保持紧凑，可横向滑动 */
       .del-scroll { max-height: 60vh; }
-      .del-table { min-width: 620px; font-size: 12px; }
+      .del-table { min-width: 1180px; font-size: 12px; }
       .del-table thead th { padding: 7px 8px; }
       .del-table tbody td { padding: 7px 8px; }
-      .del-table .del-cell-spec { max-width: 120px; }
+      .del-table .del-cell-spec, .del-table .del-cell-ell { max-width: 120px; }
       .del-table button { height: 28px; padding: 0 10px; font-size: 12px; }
+      .del-table .del-chk, .del-table #delAllChk { width: 18px; height: 18px; }
+      .modal-actions { flex-wrap: wrap; }
+      .del-selinfo { width: 100%; margin: 0 0 6px; }
 
       /* 卡片视图：点工具栏「卡片」切换，行变卡片，列按 grid 排布 */
       body.view-card .table-wrap { overflow: visible; max-height: none; border: none; background: transparent; }
@@ -445,15 +460,8 @@
     <div class="toolbar">
       <input id="search" type="search" placeholder="搜索订单号 / 客户 / 款号 / 规格">
       <select id="sourceFilter"><option value="">全部来源</option></select>
-      <select id="categoryFilter"><option value="">全部品类</option></select>
-      <select id="sortSel" title="排序方式">
-        <option value="line">排序：线体分组</option>
-        <option value="date-asc">排序：预计生产时间 ↑</option>
-        <option value="date-desc">排序：预计生产时间 ↓</option>
-      </select>
       <button id="resetBtn">重置筛选</button>
-      <button id="pullBtn" title="从云端读取最新保存的排线计划">载入云端最新</button>
-      <button id="exportBtn" title="按当前筛选与排序导出 Excel">导出 Excel</button>
+      <button id="exportBtn" title="按当前筛选导出 Excel">导出 Excel</button>
       <button id="allBtn" class="mobile-only">全选本页</button>
       <button id="unselBtn" class="mobile-only">取消选择</button>
       <button id="viewBtn" class="mobile-only" title="切换表格 / 卡片视图">卡片视图</button>
@@ -463,7 +471,6 @@
       <button id="delSelBtn" class="del-sel-btn" disabled>删除选中</button>
       <button id="delListBtn" disabled>已删除 (0)</button>
       <button id="undoBtn">撤销删除</button>
-      <button id="restoreBtn">恢复全部</button>
     </div>
     <div class="line-bar">
       <span class="line-label">线体</span>
@@ -505,9 +512,11 @@
   <div class="modal" id="delModal">
     <div class="modal-card del-modal-card">
       <h3>已删除的计划 <span class="del-count" id="delCount"></span></h3>
-      <p>这些计划已从表格中移除，可单独或全部恢复（恢复后回到原批次末尾）。</p>
+      <p>这些计划已从表格中移除，可单独、按组或框选多条恢复（恢复后回到原批次末尾）。按住行内文字拖动可框选多行。</p>
       <div class="del-scroll" id="delList"></div>
       <div class="modal-actions">
+        <span class="del-selinfo" id="delSelInfo"></span>
+        <button id="delRestoreSel" class="del-restore-sel" disabled>恢复选中</button>
         <button id="delRestoreAll">全部恢复</button>
         <button id="delModalClose" class="primary">关闭</button>
       </div>
@@ -800,7 +809,6 @@
 
     const syncBadge = document.getElementById('syncBadge');
     const syncText = document.getElementById('syncText');
-    const pullBtn = document.getElementById('pullBtn');
 
     function setSync(state, text) {
       syncBadge.classList.remove('ok', 'busy', 'error');
@@ -947,81 +955,29 @@
       pushTimer = setTimeout(pushNow, 900);
     }
 
-    async function pullRemote(force) {
+    // 启动 / 回到前台时自动读取云端；本地有改动且比云端新时以本地为准
+    async function pullRemote() {
       if (!token) return;
       // 数据已过有效期（次日 8 点后）不再把云端上一批计划拉回表格
       if (expired) { setSync('', '等待今日计划'); return; }
       try {
         const remote = await ghRead();
         if (!remote) { setSync('ok', '云端暂无记录'); return; }
-        if (remote.base !== BASE_ID) {
-          // 数据已换新批次：只在用户主动点「载入云端最新」时才询问是否沿用
-          if (force) {
-            setSync('ok', '新批次未保存');
-            offerCarryOver(remote);
-          } else {
-            setSync('ok', '有上一批次可沿用的计划');
-          }
-          pullBtn.hidden = false;
-          return;
-        }
-        if (!force && remote.updatedAt && remote.updatedAt === payloadNow().updatedAt) return;
-        // 自动读取（页面启动 / 回到前台）时，本地改动优先：
-        // 云端记录比本地最后修改旧，就说明本地是最新的，不能被覆盖，
-        // 否则刚删除的行会「复活」。
-        if (!force && hasLocalEdits) {
+        if (remote.base !== BASE_ID) { setSync('ok', '新批次未保存'); return; }
+        if (remote.updatedAt && remote.updatedAt === payloadNow().updatedAt) return;
+        // 本地改动优先：云端记录比本地最后修改旧，就说明本地是最新的，
+        // 不能被覆盖，否则刚删除的行会「复活」。
+        if (hasLocalEdits) {
           const remoteTs = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
-          if (!remoteTs || remoteTs <= localTs) {
-            setSync('ok', '已是最新（本地）');
-            pullBtn.hidden = false;
-            return;
-          }
+          if (!remoteTs || remoteTs <= localTs) { setSync('ok', '已是最新（本地）'); return; }
         }
         applyRemoteState(remote);
         setSync('ok', '已载入云端计划');
-        pullBtn.hidden = true;
       } catch (err) {
         const reason = err.detail || err.message || '未知错误';
         setSync('error', `读取失败：${err.status || ''} ${reason}`.trim());
         if (err.status === 401 || err.status === 403 || err.status === 404) openTokenModalWithError(err);
       }
-    }
-
-    // 换批次时：把上一份的排序/线体/齐套时间/删除，按订单号+成品编码映射到新数据上
-    function offerCarryOver(remote) {
-      const prevDate = (remote.base || '').split('|')[1] || '上一批';
-      if (!confirm(`云端保存的是上一批次（${prevDate}）的排线结果。\n是否沿用它的调整（排序、线体、齐套时间、删除）到当前数据？`)) return;
-      const key = r => String(r.order || '') + '|' + String(r.sku || '');
-      const prev = new Map();
-      (remote.rows || []).forEach((r, i) => prev.set(key(r), { ...r, order: i }));
-      const removed = new Set((remote.deletedRows || []).map(key));
-      const kept = [];
-      const dropped = [];
-      rows.forEach(r => {
-        const k = key(r);
-        if (removed.has(k)) { dropped.push(r); return; }
-        const p = prev.get(k);
-        if (p) {
-          r.line = p.line;
-          r.readyTime = p.readyTime;
-        }
-        kept.push(r);
-      });
-      // 按上一份的顺序重排，找不到的保持原相对顺序排在后面
-      const orderMap = new Map();
-      (remote.rows || []).forEach((r, i) => orderMap.set(key(r), i));
-      kept.sort((a, b) => {
-        const oa = orderMap.has(key(a)) ? orderMap.get(key(a)) : 1e9;
-        const ob = orderMap.has(key(b)) ? orderMap.get(key(b)) : 1e9;
-        return oa - ob || a.seq - b.seq;
-      });
-      rows = kept;
-      deletedRows = dropped;
-      history.length = 0;
-      selected.clear();
-      applyFilter(false);
-      flash(`已沿用上批调整：保留 ${kept.length} 条，删除 ${dropped.length} 条`);
-      saveState();
     }
 
     function applyRemoteState(remote) {
@@ -1040,13 +996,10 @@
     }
 
     function rebuildFilterOptions() {
-      const src = sourceFilter.value, cat = categoryFilter.value;
+      const src = sourceFilter.value;
       sourceFilter.length = 1;
-      categoryFilter.length = 1;
       uniq('source').forEach(v => sourceFilter.add(new Option(v, v)));
-      uniq('category').forEach(v => categoryFilter.add(new Option(v, v)));
       sourceFilter.value = src;
-      categoryFilter.value = cat;
     }
 
     /* 云端 Token 设置弹窗 */
@@ -1090,7 +1043,6 @@
       try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
       tokenModal.classList.remove('open');
       setSync('', '云同步未启用');
-      pullBtn.hidden = true;
     });
     document.getElementById('tokenSave').addEventListener('click', async () => {
       const v = tokenInput.value.trim();
@@ -1119,7 +1071,6 @@
       if (token && syncBadge.classList.contains('error')) { pushNow(); return; }
       showTokenModal('');
     });
-    pullBtn.addEventListener('click', () => pullRemote(true));
 
     /* ---------- 操作历史（Ctrl+Z 撤回） ---------- */
     const history = [];
@@ -1168,14 +1119,11 @@
     let lastChkIdx = -1;
     const search = document.getElementById('search');
     const sourceFilter = document.getElementById('sourceFilter');
-    const categoryFilter = document.getElementById('categoryFilter');
-    const sortSel = document.getElementById('sortSel');
     const linePills = document.getElementById('linePills');
     const tbody = document.getElementById('tbody');
     const lineOptions = Array.from({ length: 13 }, (_, i) => 300 + i);
     let activeLine = '';
     uniq('source').forEach(v => sourceFilter.add(new Option(v, v)));
-    uniq('category').forEach(v => categoryFilter.add(new Option(v, v)));
 
     function renderLinePills() {
       linePills.innerHTML = ['', ...lineOptions].map(v => `
@@ -1203,41 +1151,39 @@
       dlBtn.textContent = `已删除 (${deletedRows.length})`;
       document.getElementById('undoBtn').disabled = deletedRows.length === 0;
 
-      // 多选时显示线工时合计
+      // 多选时显示线工时合计 + 批量写入用人数提示
       const sumEl = document.getElementById('selSum');
       if (selected.size > 0) {
         const totalHours = rows.reduce((a, r) => selected.has(r.seq) ? a + (Number(r.hours) || 0) : a, 0);
         sumEl.hidden = false;
-        sumEl.textContent = `已选线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(totalHours)} d`;
+        const hoursTxt = `已选线工时合计 ${new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(totalHours)} d`;
+        sumEl.textContent = selected.size > 1
+          ? `${hoursTxt} · 在任一选中行的「预计用人数」输入数值即可批量写入`
+          : hoursTxt;
       } else {
         sumEl.hidden = true;
       }
     }
     function applyFilter(resetPage = true) {
       const s = search.value.trim().toLowerCase();
-      const src = sourceFilter.value, cat = categoryFilter.value;
+      const src = sourceFilter.value;
       filtered = rows.filter(r => {
         if (src && r.source !== src) return false;
         if (activeLine && String(r.line) !== activeLine) return false;
-        if (cat && r.category !== cat) return false;
         if (s && ![r.order, r.customer, r.style, r.spec, r.sku, r.readyTime].join(' ').toLowerCase().includes(s)) return false;
         return true;
       });
-      // 排序：默认按线体分组；也可按预计生产时间升/降序（不分组）
-      const mode = sortSel.value;
-      if (mode === 'line') {
-        filtered = groupByLine(filtered);
-      } else {
-        const dir = mode === 'date-asc' ? 1 : -1;
-        filtered = filtered
-          .map((r, i) => ({ r, i }))
-          .sort((a, b) => {
-            const ka = dateSortKey(a.r), kb = dateSortKey(b.r);
-            if (ka !== kb) return (ka - kb) * dir;
-            return a.i - b.i;   // 同日期保持原顺序（稳定）
-          })
-          .map(x => x.r);
-      }
+      // 固定排序：线体优先（线号升序），组内按预计生产时间升序
+      filtered = filtered
+        .map((r, i) => ({ r, i }))
+        .sort((a, b) => {
+          const la = lineSortKey(a.r), lb = lineSortKey(b.r);
+          if (la !== lb) return la - lb;
+          const ka = dateSortKey(a.r), kb = dateSortKey(b.r);
+          if (ka !== kb) return ka - kb;
+          return a.i - b.i;   // 同线同日期保持原顺序（稳定）
+        })
+        .map(x => x.r);
       if (resetPage) page = 1;
       if ((page - 1) * pageSize >= filtered.length && page > 1) page = 1;
       renderTable();
@@ -1255,15 +1201,6 @@
       if (!m) return Infinity;
       return +m[1] * 10000 + +m[2] * 100 + +m[3];
     };
-    function groupByLine(list) {
-      const withIdx = list.map((r, i) => ({ r, i }));
-      withIdx.sort((a, b) => {
-        const ka = lineSortKey(a.r), kb = lineSortKey(b.r);
-        if (ka !== kb) return ka - kb;
-        return a.i - b.i;   // 同线保持原顺序（稳定）
-      });
-      return withIdx.map(x => x.r);
-    }
     function renderTable() {
       const start = (page - 1) * pageSize;
       const slice = filtered.slice(start, start + pageSize);
@@ -1279,8 +1216,8 @@
       });
       const parts = [];
       let curLine = null;
-      // 只有「线体分组」排序才插入分组标题行；按时间排序时不分组
-      const grouped = sortSel.value === 'line';
+      // 固定按线体分组排序，始终插分组标题
+      const grouped = true;
       slice.forEach(r => {
         const key = String(r.line ?? '').trim();
         if (grouped && key !== curLine) {
@@ -1341,7 +1278,7 @@
           <td class="c-done num" data-label="完工量"><input class="cell-input num-input" type="number" min="0" step="any" data-act="doneQty" data-seq="${r.seq}" value="${r.doneQty ?? 0}"></td>
           <td class="c-tail num" data-label="尾数"><input class="cell-input num-input" type="number" min="0" step="any" data-act="tailQty" data-seq="${r.seq}" value="${r.tailQty ?? 0}"></td>
           <td class="c-hours num" data-label="线工时(d)"><input class="cell-input num-input" type="number" min="0" step="any" data-act="hours" data-seq="${r.seq}" value="${r.hours ?? 0}"></td>
-          <td class="c-workers num" data-label="预计用人数"><input class="cell-input num-input" type="number" min="0" step="1" data-act="workers" data-seq="${r.seq}" value="${r.workers ?? 0}"></td>
+          <td class="c-workers num" data-label="预计用人数"><input class="cell-input num-input" type="number" min="0" step="1" data-act="workers" data-seq="${r.seq}" title="多选后在此输入数值，会写入所有选中的计划" value="${r.workers ?? 0}"></td>
           <td class="c-source src" data-label="数据来源">${esc(r.source)}</td>
         </tr>`;
     }
@@ -1379,13 +1316,9 @@
       saveState(); applyFilter(false);
     }
 
-    [search, sourceFilter, categoryFilter].forEach(el => el.addEventListener('input', () => applyFilter()));
-    sortSel.addEventListener('change', () => {
-      applyFilter();
-      // 已删除弹窗的排序与主表保持一致：开着时同步重绘
-      if (delModal.classList.contains('open')) renderDelList();
-    });
-    document.getElementById('resetBtn').addEventListener('click', () => {      search.value = ''; sourceFilter.value = ''; categoryFilter.value = ''; sortSel.value = 'line'; activeLine = ''; renderLinePills(); applyFilter();
+    [search, sourceFilter].forEach(el => el.addEventListener('input', () => applyFilter()));
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      search.value = ''; sourceFilter.value = ''; activeLine = ''; renderLinePills(); applyFilter();
     });
     document.getElementById('prevBtn').addEventListener('click', () => { if (page > 1) { page--; renderTable(); } });
     document.getElementById('nextBtn').addEventListener('click', () => { if (page * pageSize < filtered.length) { page++; renderTable(); } });
@@ -1652,16 +1585,63 @@
     const delModal = document.getElementById('delModal');
     const delListEl = document.getElementById('delList');
     const delCountEl = document.getElementById('delCount');
+    const delSelInfo = document.getElementById('delSelInfo');
+    const delRestoreSelBtn = document.getElementById('delRestoreSel');
+    // 已删除弹窗内独立的多选集合（不影响主表选中）
+    let delSelected = new Set();
+    let delLastIdx = -1;
+
+    const delRowEls = () => [...delListEl.querySelectorAll('tr.del-row[data-seq]')];
+    function paintDelSelection() {
+      delRowEls().forEach(tr => {
+        const on = delSelected.has(Number(tr.dataset.seq));
+        tr.classList.toggle('sel', on);
+        const c = tr.querySelector('.del-chk');
+        if (c) c.checked = on;
+      });
+      // 清理已不存在（被恢复）的选中项
+      const alive = new Set(deletedRows.map(r => r.seq));
+      delSelected = new Set([...delSelected].filter(s => alive.has(s)));
+      const n = delSelected.size;
+      const hours = deletedRows.reduce((a, r) => delSelected.has(r.seq) ? a + (Number(r.hours) || 0) : a, 0);
+      delSelInfo.innerHTML = n
+        ? `已选 <b>${n}</b> 条 · 线工时合计 <b>${Math.round(hours * 100) / 100}</b> d`
+        : '';
+      delRestoreSelBtn.disabled = n === 0;
+      delRestoreSelBtn.textContent = n ? `恢复选中 (${n})` : '恢复选中';
+    }
+    // 拖动框选：从按下行到当前行之间的连续行全部选中
+    function delSelTo(idx, base) {
+      const els = delRowEls();
+      if (!els.length) return;
+      const a = Math.max(0, Math.min(base, idx));
+      const b = Math.min(els.length - 1, Math.max(base, idx));
+      delSelected = new Set();
+      for (let i = a; i <= b; i++) delSelected.add(Number(els[i].dataset.seq));
+      paintDelSelection();
+    }
+    function delRowAtPoint(x, y) {
+      let best = null, bestDist = Infinity;
+      for (const tr of delRowEls()) {
+        const r = tr.getBoundingClientRect();
+        if (x < r.left || x > r.right) continue;
+        if (y >= r.top && y <= r.bottom) return tr;
+        const d = y < r.top ? r.top - y : y - r.bottom;
+        if (d < bestDist && d < 24) { bestDist = d; best = tr; }
+      }
+      return best;
+    }
 
     function renderDelList() {
       delCountEl.textContent = `共 ${deletedRows.length} 条`;
       document.getElementById('delRestoreAll').disabled = deletedRows.length === 0;
       if (!deletedRows.length) {
         delListEl.innerHTML = '<div class="del-empty">暂无已删除的计划</div>';
+        delSelected.clear();
+        paintDelSelection();
         return;
       }
-      // 排序：与主表一致。「线体分组」按线号升序、组内按预计生产时间升序；
-      // 「预计生产时间 ↑/↓」则不分组，全表按时间排。
+      // 排序：与主表一致，线体优先（线号升序）、组内按预计生产时间升序
       const lineKey = r => {
         const n = Number(String(r.line ?? '').trim());
         return Number.isFinite(n) && String(r.line ?? '').trim() !== '' ? n : Infinity;
@@ -1671,61 +1651,75 @@
         if (ka !== kb) return (ka - kb) * dir;
         return a.seq - b.seq;
       };
-      const mode = sortSel.value;
-      let sorted;
-      if (mode === 'line') {
-        sorted = deletedRows.slice().sort((a, b) => {
-          const ka = lineKey(a), kb = lineKey(b);
-          if (ka !== kb) return ka - kb;
-          return byDate(a, b, 1);
-        });
-      } else {
-        sorted = deletedRows.slice().sort((a, b) => byDate(a, b, mode === 'date-asc' ? 1 : -1));
-      }
+      // 与主表一致的固定排序：线体优先（线号升序），组内按预计生产时间升序
+      const sorted = deletedRows.slice().sort((a, b) => {
+        const ka = lineKey(a), kb = lineKey(b);
+        if (ka !== kb) return ka - kb;
+        return byDate(a, b, 1);
+      });
       const groups = new Map();
       sorted.forEach(r => {
         const raw = String(r.line ?? '').trim();
-        // 按时间排序时不插分组标题行，保持与主表一致
-        const k = mode === 'line' ? raw : '__all__';
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(r);
+        if (!groups.has(raw)) groups.set(raw, []);
+        groups.get(raw).push(r);
       });
+      const COLSPAN = 17;
       const body = [...groups.entries()].map(([raw, list]) => `
-        ${mode === 'line' ? `
         <tr class="del-group-row">
-          <td colspan="8">
+          <td colspan="${COLSPAN}">
             <span class="del-group-name">${esc(raw === '' ? '未分线' : raw + ' 线')}</span>
-            <span class="del-group-count">${list.length} 条</span>
+            <span class="del-group-count">${list.length} 条 · 线工时 ${Math.round(list.reduce((a, r) => a + (Number(r.hours) || 0), 0) * 100) / 100} d</span>
           </td>
           <td class="del-cell-act">
             <button data-act="restoreGroup" data-line="${esc(raw)}">恢复本组</button>
           </td>
-        </tr>` : ''}
+        </tr>
         ${list.map(r => `
-          <tr>
+          <tr class="del-row" data-seq="${r.seq}">
+            <td class="del-cell-sel"><input type="checkbox" class="del-chk" data-seq="${r.seq}" ${delSelected.has(r.seq) ? 'checked' : ''}></td>
+            <td class="del-cell-load">${r.loaded ? '<span class="load-tag">已标记</span>' : '<span class="load-tag off">—</span>'}</td>
+            <td>${esc(r.date || '')}</td>
+            <td>${esc(r.readyTime || '')}</td>
+            <td>${esc(r.line === '' || r.line == null ? '' : r.line)}</td>
             <td class="del-cell-order">${esc(r.order || '—')}</td>
             <td>${esc(r.sku || '')}</td>
-            <td>${esc(r.line === '' || r.line == null ? '' : r.line)}</td>
-            <td>${esc(r.customer || '')}</td>
+            <td class="del-cell-ell" title="${esc(r.customer)}">${esc(r.customer || '')}</td>
+            <td>${esc(r.category || '')}</td>
+            <td class="del-cell-ell" title="${esc(r.spec)}">${esc(r.spec || '')}</td>
             <td>${esc(r.style || '')}</td>
-            <td class="del-cell-spec" title="${esc(r.spec)}">${esc(r.spec || '')}</td>
+            <td class="del-cell-ell" title="${esc(r.frame)}">${esc(r.frame || '')}</td>
+            <td class="num">${fmt.format(r.orderQty ?? 0)}</td>
+            <td class="num">${fmt.format(r.planQty ?? 0)}</td>
+            <td class="num">${fmt.format(r.tailQty ?? 0)}</td>
             <td class="num">${r.hours ?? 0}</td>
-            <td>${esc(r.date || '')}</td>
+            <td class="num">${r.workers ?? 0}</td>
             <td class="del-cell-act"><button data-act="restoreOne" data-seq="${r.seq}">恢复</button></td>
           </tr>`).join('')}`).join('');
       delListEl.innerHTML = `
         <table class="del-table">
           <thead>
             <tr>
-              <th>订单号</th><th>成品编码</th><th>线体</th><th>客户</th>
-              <th>款号</th><th>规格</th><th class="num">线工时</th><th>预计生产</th><th></th>
+              <th class="del-cell-sel"><input type="checkbox" id="delAllChk" title="全选"></th>
+              <th>装柜/验货</th><th>预计生产时间</th><th>物料齐套时间</th><th>线体</th>
+              <th>订单号</th><th>成品编码</th><th>客户</th><th>品类</th><th>规格</th>
+              <th>款号</th><th>框条型号</th><th class="num">订单量</th><th class="num">排产量</th>
+              <th class="num">尾数</th><th class="num">线工时</th><th class="num">预计用人数</th><th></th>
             </tr>
           </thead>
           <tbody>${body}</tbody>
         </table>`;
+      const allChk = document.getElementById('delAllChk');
+      if (allChk) {
+        const seqs = delRowEls().map(tr => Number(tr.dataset.seq));
+        allChk.checked = seqs.length > 0 && seqs.every(s => delSelected.has(s));
+        allChk.indeterminate = !allChk.checked && seqs.some(s => delSelected.has(s));
+      }
+      paintDelSelection();
     }
 
     function openDelModal() {
+      delSelected.clear();
+      delLastIdx = -1;
       renderDelList();
       delModal.classList.add('open');
     }
@@ -1742,7 +1736,11 @@
       flash(`已恢复 ${back.length} 条`);
     }
     document.getElementById('delListBtn').addEventListener('click', openDelModal);
-    document.getElementById('delModalClose').addEventListener('click', () => delModal.classList.remove('open'));
+    document.getElementById('delModalClose').addEventListener('click', () => {
+      delSelected.clear();
+      delDragEnd();
+      delModal.classList.remove('open');
+    });
     delModal.addEventListener('click', e => {
       if (e.target === delModal) delModal.classList.remove('open');
     });
@@ -1763,9 +1761,114 @@
       if (!confirm(`确认恢复全部 ${deletedRows.length} 条已删除的计划？`)) return;
       restoreSeqs(deletedRows.map(r => r.seq));
     });
-    document.getElementById('restoreBtn').addEventListener('click', () => {
-      if (!confirm('确认放弃所有修改（含排序、改线体、删除），恢复源数据？')) return;
-      localStorage.removeItem(STORAGE_KEY); window.location.reload();
+    delRestoreSelBtn.addEventListener('click', () => {
+      const seqs = [...delSelected];
+      if (!seqs.length) return;
+      restoreSeqs(seqs);
+    });
+
+    /* 已删除弹窗：勾选 / 单击 / Shift 连续选 / 按住拖动框选 */
+    delListEl.addEventListener('change', e => {
+      const chk = e.target.closest('input.del-chk');
+      if (chk) {
+        const seq = Number(chk.dataset.seq);
+        if (chk.checked) delSelected.add(seq); else delSelected.delete(seq);
+        delLastIdx = delRowEls().findIndex(tr => Number(tr.dataset.seq) === seq);
+        paintDelSelection();
+        return;
+      }
+      const allChk = e.target.closest('#delAllChk');
+      if (allChk) {
+        const seqs = delRowEls().map(tr => Number(tr.dataset.seq));
+        if (allChk.checked) seqs.forEach(s => delSelected.add(s));
+        else delSelected.clear();
+        paintDelSelection();
+      }
+    });
+
+    let delPending = null;  // { idx, base, x, y }
+    let delDragging = false;
+    let delJustDragged = false;
+    const isTouchLayout2 = () => window.matchMedia('(max-width: 760px)').matches;
+    delListEl.addEventListener('pointerdown', e => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const tr = e.target.closest('tr.del-row[data-seq]');
+      if (!tr) return;
+      // 输入框、按钮上按下不参与框选
+      if (e.target.closest('input, button, a, select')) return;
+      // 触摸下不做拖拽框选（与滚动冲突），轻点行即切换选中
+      if (e.pointerType === 'touch' || isTouchLayout2()) return;
+      e.preventDefault();
+      const els = delRowEls();
+      delPending = { idx: els.indexOf(tr), base: e.shiftKey ? new Set(delSelected) : null, x: e.clientX, y: e.clientY };
+      delDragging = false;
+    });
+    document.addEventListener('pointermove', e => {
+      if (!delPending) return;
+      if (!delDragging) {
+        if (Math.abs(e.clientY - delPending.y) + Math.abs(e.clientX - delPending.x) < 4) return;
+        delDragging = true;
+        delJustDragged = true;
+        document.body.classList.add('selecting');
+        if (delPending.base) delSelected = new Set(delPending.base);
+      }
+      // 靠近上下边缘时自动滚动弹窗列表
+      const box = delListEl.getBoundingClientRect();
+      if (e.clientY < box.top + 30) delListEl.scrollTop -= 14;
+      else if (e.clientY > box.bottom - 30) delListEl.scrollTop += 14;
+      const tr = delRowAtPoint(e.clientX, e.clientY);
+      if (!tr) return;
+      const els = delRowEls();
+      const idx = els.indexOf(tr);
+      if (idx < 0) return;
+      const a = Math.max(0, Math.min(delPending.idx, idx));
+      const b = Math.min(els.length - 1, Math.max(delPending.idx, idx));
+      const next = new Set(delPending.base || []);
+      for (let i = a; i <= b; i++) next.add(Number(els[i].dataset.seq));
+      delSelected = next;
+      paintDelSelection();
+    });
+    const delDragEnd = () => {
+      delPending = null;
+      if (delDragging) {
+        delDragging = false;
+        document.body.classList.remove('selecting');
+      }
+    };
+    document.addEventListener('pointerup', delDragEnd);
+    document.addEventListener('pointercancel', delDragEnd);
+
+    delListEl.addEventListener('click', e => {
+      if (e.target.closest('input, button, a, select')) return;
+      if (delJustDragged) { delJustDragged = false; return; }
+      const tr = e.target.closest('tr.del-row[data-seq]');
+      if (!tr) return;
+      const seq = Number(tr.dataset.seq);
+      const els = delRowEls();
+      const idx = els.indexOf(tr);
+      if (e.shiftKey && delLastIdx >= 0) {
+        const a = Math.min(delLastIdx, idx), b = Math.max(delLastIdx, idx);
+        for (let i = a; i <= b; i++) delSelected.add(Number(els[i].dataset.seq));
+      } else if (delSelected.has(seq)) {
+        delSelected.delete(seq);
+      } else {
+        delSelected.add(seq);
+      }
+      delLastIdx = idx;
+      paintDelSelection();
+    });
+
+    // 右键取消弹窗内多选
+    delListEl.addEventListener('contextmenu', e => {
+      if (delSelected.size === 0) return;
+      e.preventDefault();
+      delSelected.clear();
+      paintDelSelection();
+      flash('已取消多选');
+    });
+    // 关闭弹窗时清掉多选与拖拽状态
+    delModal.addEventListener('click', e => {
+      if (e.target === delModal) { delSelected.clear(); delDragEnd(); }
     });
 
     /* ---------- 单击删除 / 勾选 ---------- */
@@ -1830,6 +1933,17 @@
         const n = Math.max(0, Math.floor(Number(input.value) || 0));
         r.workers = n;
         input.value = n;
+        // 批量写入：编辑的行属于当前多选（框选/勾选）时，同一数值写进所有选中行
+        const editedSeq = Number(input.dataset.seq);
+        if (selected.size > 1 && selected.has(editedSeq)) {
+          const targets = rows.filter(x => selected.has(x.seq));
+          targets.forEach(x => { x.workers = n; });
+          saveState();
+          // 分组标题的用人数合计需要跟着刷新，保留当前页码
+          renderTable();
+          flash(`已给选中的 ${targets.length} 条计划写入用人数 ${n}`);
+          return;
+        }
         saveState();
         // 分组标题的用人数合计需要跟着刷新，保留当前页码
         renderTable();
@@ -2086,10 +2200,9 @@
     }
 
     // 启动云同步：有 Token 则先读云端，没有再考虑本地缓存
-    pullBtn.hidden = !token;
     if (token && !expired) {
       setSync('busy', '正在读取云端…');
-      pullRemote(false);
+      pullRemote();
     } else if (token) {
       setSync('', '等待今日计划');
     }
