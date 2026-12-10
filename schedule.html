@@ -195,6 +195,31 @@
     .sync-badge.ok .dot-state { background: #16a34a; }
     .sync-badge.busy .dot-state { background: #f59e0b; }
     .sync-badge.error .dot-state { background: #dc2626; }
+    /* 按品类的默认模型配置 */
+    .cfg-modal-card { width: 880px; max-width: calc(100vw - 24px); }
+    .cfg-body { max-height: 62vh; overflow: auto; margin-bottom: 4px; }
+    .cfg-cat {
+      border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; overflow: hidden;
+    }
+    .cfg-cat-head {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 8px 12px; background: #fafbfc; border-bottom: 1px solid var(--line);
+    }
+    .cfg-cat-head strong { font-size: 13px; }
+    .cfg-cat-head .cnt { color: var(--muted); font-size: 11.5px; }
+    .cfg-cat-head .tot { margin-left: auto; font-size: 12px; color: var(--muted); }
+    .cfg-cat-head .tot b { color: var(--ink); font-size: 13px; }
+    .cfg-cat-head .src {
+      font-size: 11px; padding: 1px 7px; border-radius: 999px;
+      border: 1px solid #fde68a; background: #fff8e6; color: #92400e;
+    }
+    .cfg-cat-head .src.custom { border-color: #b7e4c7; background: #f0fdf4; color: #0f7b3d; }
+    .cfg-cat-head button { height: 24px; padding: 0 8px; font-size: 11.5px; }
+    .cfg-cat-body { display: flex; gap: 10px; flex-wrap: wrap; padding: 10px 12px; }
+    .cfg-item { display: flex; align-items: center; gap: 6px; }
+    .cfg-item label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .cfg-item input { width: 62px; text-align: right; }
+    .cfg-fallback .cfg-cat-head { background: #f6f7f9; }
 
     @media (max-width: 760px) {
       .topbar { padding: 10px 12px; }
@@ -209,7 +234,10 @@
       .table-wrap { max-height: none; }
       .metric { min-width: 92px; padding: 8px 10px; }
       .metric strong { font-size: 17px; }
-      .cfg-grid { gap: 8px; padding: 10px; }
+      .cfg-modal-card { width: calc(100vw - 16px); padding: 14px; }
+      .cfg-body { max-height: 70vh; }
+      .cfg-cat-body { gap: 8px; padding: 8px 10px; }
+      .cfg-item input { width: 56px; height: 30px; font-size: 16px; }
     }
   </style>
 </head>
@@ -281,13 +309,13 @@
   </main>
 
   <div class="modal" id="cfgModal">
-    <div class="modal-card" style="width:520px;max-width:calc(100vw - 24px)">
-      <h3>默认用工模型配置</h3>
-      <p>没有用工模型的成品按这套人数排班。改完后点「保存」会写入云端，19:00 / 19:30 定时任务重算时生效。</p>
-      <div class="cfg-grid" id="cfgGrid"></div>
-      <div class="cfg-total" id="cfgTotal"></div>
+    <div class="modal-card cfg-modal-card">
+      <h3>默认用工模型配置（按品类）</h3>
+      <p>没有用工模型的成品，按它所属品类的人数排班。品类取自排线明细的「品类」字段。<br>
+        改完点「保存」写入云端，19:00 / 19:30 定时任务重算时生效。</p>
+      <div class="cfg-body" id="cfgBody"></div>
       <div class="modal-actions">
-        <button id="cfgReset">恢复 4-3-2-1-4</button>
+        <button id="cfgReset">全部恢复 4-3-2-1-4</button>
         <button id="cfgCancel">取消</button>
         <button id="cfgSave" class="primary">保存</button>
       </div>
@@ -661,36 +689,87 @@
       }
 
       const cfgModal = document.getElementById('cfgModal');
-      const cfgGrid = document.getElementById('cfgGrid');
-      const cfgTotal = document.getElementById('cfgTotal');
-      let cfgModel = { ...(D.defaultModel || {}) };
+      const cfgBody = document.getElementById('cfgBody');
       const BASE_MODEL = { '组装岗': 4, '背板锁附岗': 3, '成品内包岗': 2, '检包岗': 1, '成品外包岗': 4 };
+      const UNKNOWN_CATEGORY = D.unknownCategory || '未分类';
+      // 本次数据涉及的品类；没数据时也至少给兜底项
+      const categories = (D.categories && D.categories.length) ? D.categories : [UNKNOWN_CATEGORY];
+      const catStats = D.categoryStats || {};
+      // 编辑副本：{ 品类: {岗位: 人数} }，键为品类名；兜底单独用 FALLBACK_KEY
+      const FALLBACK_KEY = '__fallback__';
+      let cfgDraft = {};
+      const freshDraft = () => {
+        const d = { [FALLBACK_KEY]: { ...BASE_MODEL, ...(D.defaultModel || {}) } };
+        categories.forEach(cat => {
+          const saved = (D.defaultModels || {})[cat];
+          d[cat] = saved ? { ...BASE_MODEL, ...saved } : { ...BASE_MODEL };
+        });
+        return d;
+      };
+
+      const sumOf = m => JOB_ORDER.reduce((a, j) => a + (Number(m[j]) || 0), 0);
+
+      function catBlockHtml(key, title, isFallback) {
+        const m = cfgDraft[key];
+        const st = catStats[key];
+        const custom = !isFallback && (D.defaultModels || {})[key];
+        const cntTxt = st ? `<span class="cnt">覆盖 ${st.rows} 条锁定记录</span>` : '';
+        const srcTxt = isFallback
+          ? '<span class="src">兜底：品类没单独配时用这套</span>'
+          : (custom ? '<span class="src custom">已单独配置</span>' : '<span class="src">未单独配置，用兜底</span>');
+        return `
+          <div class="cfg-cat${isFallback ? ' cfg-fallback' : ''}" data-cat="${esc(key)}">
+            <div class="cfg-cat-head">
+              <strong>${esc(title)}</strong>
+              ${cntTxt}${srcTxt}
+              <span class="tot">合计 <b data-total="${esc(key)}">${sumOf(m)}</b> 人</span>
+              <button type="button" data-act="resetCat" data-cat="${esc(key)}">恢复 4-3-2-1-4</button>
+            </div>
+            <div class="cfg-cat-body">
+              ${JOB_ORDER.map(j => `
+                <div class="cfg-item">
+                  <label>${esc(j)}</label>
+                  <input type="number" min="0" step="1" data-cat="${esc(key)}" data-job="${esc(j)}" value="${Number(m[j]) || 0}">
+                </div>`).join('')}
+            </div>
+          </div>`;
+      }
 
       function paintCfg() {
-        cfgGrid.innerHTML = JOB_ORDER.map(j => `
-          <div class="cfg-item">
-            <label>${esc(j)}</label>
-            <input type="number" min="0" step="1" data-job="${esc(j)}" value="${Number(cfgModel[j]) || 0}">
-          </div>`).join('');
-        const total = JOB_ORDER.reduce((a, j) => a + (Number(cfgModel[j]) || 0), 0);
-        cfgTotal.innerHTML = `合计 <b>${total}</b> 人`;
+        const blocks = categories.map(cat => catBlockHtml(cat, cat, false));
+        blocks.push(catBlockHtml(FALLBACK_KEY, '兜底模型', true));
+        cfgBody.innerHTML = blocks.join('');
       }
-      cfgGrid.addEventListener('input', e => {
-        const job = e.target.dataset.job;
-        if (!job) return;
-        cfgModel[job] = Math.max(0, Math.floor(Number(e.target.value) || 0));
-        const total = JOB_ORDER.reduce((a, j) => a + (Number(cfgModel[j]) || 0), 0);
-        cfgTotal.innerHTML = `合计 <b>${total}</b> 人`;
+
+      function refreshCatTotal(key) {
+        const el = cfgBody.querySelector(`[data-total="${CSS.escape(key)}"]`);
+        if (el) el.textContent = sumOf(cfgDraft[key]);
+      }
+
+      cfgBody.addEventListener('input', e => {
+        const cat = e.target.dataset.cat, job = e.target.dataset.job;
+        if (!cat || !job) return;
+        cfgDraft[cat][job] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+        refreshCatTotal(cat);
+      });
+      cfgBody.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-act="resetCat"]');
+        if (!btn) return;
+        const cat = btn.dataset.cat;
+        cfgDraft[cat] = { ...BASE_MODEL };
+        paintCfg();
       });
 
       document.getElementById('cfgBtn').addEventListener('click', () => {
+        cfgDraft = freshDraft();
         paintCfg();
         cfgModal.classList.add('open');
       });
       document.getElementById('cfgCancel').addEventListener('click', () => cfgModal.classList.remove('open'));
       cfgModal.addEventListener('click', e => { if (e.target === cfgModal) cfgModal.classList.remove('open'); });
       document.getElementById('cfgReset').addEventListener('click', () => {
-        cfgModel = { ...BASE_MODEL };
+        categories.forEach(cat => { cfgDraft[cat] = { ...BASE_MODEL }; });
+        cfgDraft[FALLBACK_KEY] = { ...BASE_MODEL };
         paintCfg();
       });
       document.getElementById('cfgSave').addEventListener('click', async () => {
@@ -698,13 +777,20 @@
         const btn = document.getElementById('cfgSave');
         btn.disabled = true;
         try {
+          // 只保存页面列出的品类 + 兜底；其他品类（历史遗留）原样保留
           const cur = await ghReadPath('schedule-config.json');
-          const payload = { defaultModel: { ...cfgModel }, updatedAt: new Date().toLocaleString('zh-CN', { hour12: false }) };
-          await ghWritePath('schedule-config.json', payload,
-            `config: 默认用工模型 ${JOB_ORDER.map(j => cfgModel[j]).join('-')}`, cur.sha);
+          const merged = { ...((cur.data && cur.data.defaultModels) || {}) };
+          const payload = {
+            defaultModel: { ...cfgDraft[FALLBACK_KEY] },
+            defaultModels: merged,
+            updatedAt: new Date().toLocaleString('zh-CN', { hour12: false })
+          };
+          categories.forEach(cat => { payload.defaultModels[cat] = { ...cfgDraft[cat] }; });
+          const summary = categories.map(cat => `${cat} ${JOB_ORDER.map(j => cfgDraft[cat][j]).join('-')}`).join('；');
+          await ghWritePath('schedule-config.json', payload, `config: 按品类默认用工模型 ${summary}`, cur.sha);
           cfgModal.classList.remove('open');
           setSync('ok', '默认模型已保存');
-          statusEl.textContent = `默认模型已保存，19:00 / 19:30 重算后生效`;
+          statusEl.textContent = `已保存 ${categories.length} 个品类的默认模型，19:00 / 19:30 重算后生效`;
         } catch (err) {
           setSync('error', '保存失败');
           alert(`保存失败：${err.detail || err.message}`);
