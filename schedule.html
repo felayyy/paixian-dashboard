@@ -53,19 +53,6 @@
     }
     .spacer { margin-left: auto; }
     .status { color: var(--muted); font-size: 12px; }
-    .line-bar {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
-      padding: 8px 12px; margin-bottom: 12px;
-    }
-    .line-label { color: var(--muted); font-size: 12px; font-weight: 600; }
-    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
-    .pill-btn {
-      height: 26px; padding: 0 12px; font-size: 12px; border-radius: 999px;
-      border: 1px solid var(--line); color: var(--muted); background: #fff;
-    }
-    .pill-btn:hover { border-color: #b9bfc7; color: var(--ink); }
-    .pill-btn.active { background: #1f2328; border-color: #1f2328; color: #fff; }
     .note {
       margin-bottom: 12px; padding: 10px 14px; border-radius: 8px;
       background: #fff8e6; border: 1px solid #fde68a; color: #92400e;
@@ -218,11 +205,6 @@
       .main { padding: 10px 12px calc(40px + env(safe-area-inset-bottom)); }
       .toolbar { gap: 6px; padding: 8px; }
       .toolbar select, .toolbar button { height: 32px; padding: 0 9px; font-size: 12px; }
-      .line-bar { padding: 8px 10px; }
-      .line-bar .line-label { display: none; }
-      .pill-group { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
-      .pill-group::-webkit-scrollbar { display: none; }
-      .pill-btn { flex: 0 0 auto; height: 30px; }
       .table-wrap { max-height: none; }
       .cfg-modal-card { width: calc(100vw - 16px); padding: 14px; }
       .cfg-body { max-height: 70vh; }
@@ -256,16 +238,10 @@
     <div class="note" id="note" hidden></div>
 
     <div class="toolbar">
-      <select id="dateSel" title="排班日期"></select>
-      <button id="exportBtn" title="按当前筛选导出 Excel">导出 Excel</button>
+      <button id="exportBtn" title="导出全部排班 Excel">导出 Excel</button>
       <button id="cfgBtn" title="配置缺用工模型成品的默认岗位人数">默认模型配置</button>
       <span class="spacer"></span>
       <span class="status" id="status"></span>
-    </div>
-
-    <div class="line-bar">
-      <span class="line-label">线体</span>
-      <div class="pill-group" id="linePills"></div>
     </div>
 
     <div class="card">
@@ -277,6 +253,7 @@
         <table id="lockedTable">
           <thead>
             <tr>
+              <th rowspan="2">预计生产时间</th>
               <th class="line-cell" rowspan="2">产线</th>
               <th rowspan="2">时段</th>
               <th class="grp" colspan="4">区间锁定用工模型</th>
@@ -439,17 +416,12 @@
       const shortages = D.shortages || [];
       const slots = D.slots || [];
 
-      const dateSel = document.getElementById('dateSel');
-      const linePills = document.getElementById('linePills');
       const lockedBody = document.getElementById('lockedBody');
       const lockedPager = document.getElementById('lockedPager');
       const statusEl = document.getElementById('status');
       const noteEl = document.getElementById('note');
 
       const dates = [...new Set(locked.map(r => r.date))].sort();
-      const lines = [...new Set(locked.map(r => r.line))].sort((a, b) => Number(a) - Number(b));
-      let activeDate = dates[0] || '';
-      let activeLine = '';
       let page = 1;
       const pageSize = 50;
 
@@ -469,36 +441,21 @@
         noteEl.textContent = `有 ${compressed.length} 组「线体+日期」的计划总工时超过 ${D.hoursPerDay} 小时，已按比例压缩到 ${D.hoursPerDay} 小时（压缩最狠的是 ${worst.line} 线 ${worst.date}，原始 ${worst.rawMinutes} 分钟 → 保留 ${Math.round(worst.scale * 100)}%）。人力需求不受影响。`;
       }
 
-      dateSel.innerHTML = dates.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
-      dateSel.value = activeDate;
-
-      function renderPills() {
-        linePills.innerHTML = ['', ...lines].map(v => `
-          <button class="pill-btn ${String(activeLine) === String(v) ? 'active' : ''}" data-line="${esc(v)}">${v === '' ? '全部' : esc(v) + ' 线'}</button>`).join('');
-      }
-      linePills.addEventListener('click', e => {
-        const btn = e.target.closest('button[data-line]');
-        if (!btn) return;
-        const v = btn.dataset.line;
-        activeLine = String(activeLine) === v ? '' : v;
-        page = 1;
-        renderPills();
-        render();
-      });
-
+      // 不做视图筛选：全量计划一次列出
       function currentLocked() {
-        return locked.filter(r => r.date === activeDate && (!activeLine || String(r.line) === String(activeLine)));
+        return locked.slice();
       }
 
-      // 按「线体 + 时段」分组
+      // 按「日期 + 线体 + 时段」分组
       function groupRows(list) {
         const groups = new Map();
         list.forEach(r => {
-          const key = r.line + '|' + r.slot;
-          if (!groups.has(key)) groups.set(key, { line: r.line, slot: r.slot, slotStart: r.slotStart, slotEnd: r.slotEnd, rows: [] });
+          const key = r.date + '|' + r.line + '|' + r.slot;
+          if (!groups.has(key)) groups.set(key, { date: r.date, line: r.line, slot: r.slot, slotStart: r.slotStart, slotEnd: r.slotEnd, rows: [] });
           groups.get(key).rows.push(r);
         });
-        return [...groups.values()].sort((a, b) => Number(a.line) - Number(b.line) || a.slot - b.slot);
+        return [...groups.values()].sort((a, b) =>
+          a.date.localeCompare(b.date) || Number(a.line) - Number(b.line) || a.slot - b.slot);
       }
 
       function laborCell(g) {
@@ -548,16 +505,25 @@
         page = Math.max(1, Math.min(page, totalPages));
         const slice = groups.slice((page - 1) * pageSize, page * pageSize);
 
-        // 线体跨行合并：统计每个线体在本页的行数
+        // 跨行合并：日期按「日期」合并，产线按「日期 + 线体」合并（都只统计本页的行数）
+        const dateRowCount = new Map();
         const lineRowCount = new Map();
-        slice.forEach(g => lineRowCount.set(g.line, (lineRowCount.get(g.line) || 0) + g.rows.length));
+        slice.forEach(g => {
+          dateRowCount.set(g.date, (dateRowCount.get(g.date) || 0) + g.rows.length);
+          const k = g.date + '|' + g.line;
+          lineRowCount.set(k, (lineRowCount.get(k) || 0) + g.rows.length);
+        });
+        const dateSeen = new Set();
         const lineSeen = new Set();
 
         const body = [];
         slice.forEach((g, gi) => {
           g.rows.forEach((r, ri) => {
-            const isFirstOfLine = !lineSeen.has(g.line);
-            if (isFirstOfLine) lineSeen.add(g.line);
+            const lineKey = g.date + '|' + g.line;
+            const isFirstOfDate = !dateSeen.has(g.date);
+            if (isFirstOfDate) dateSeen.add(g.date);
+            const isFirstOfLine = !lineSeen.has(lineKey);
+            if (isFirstOfLine) lineSeen.add(lineKey);
             const modelCells = ri === 0 ? `
               <td class="grp-model" rowspan="${g.rows.length}">${esc(r.modelSku)}${r.modelIsDefault ? ' <span class="tag def" title="该成品没有用工模型，用的是默认模型">默认</span>' : ''}</td>
               <td class="grp-model num" rowspan="${g.rows.length}"><strong>${r.modelHeadcount}</strong> 人</td>
@@ -567,7 +533,8 @@
               <td class="labor-cell" rowspan="${g.rows.length}">${laborCell(g)}</td>
               <td class="rest-cell" rowspan="${g.rows.length}">${restCell(g)}</td>` : '';
             body.push(`<tr class="${g.slot % 2 ? 'slot-alt' : ''}${ri === 0 ? ' slot-start' : ''}">
-              ${isFirstOfLine ? `<td class="line-cell" rowspan="${lineRowCount.get(g.line)}">${esc(g.line)} 线</td>` : ''}
+              ${isFirstOfDate ? `<td class="c-date" rowspan="${dateRowCount.get(g.date)}">${esc(g.date)}</td>` : ''}
+              ${isFirstOfLine ? `<td class="line-cell" rowspan="${lineRowCount.get(lineKey)}">${esc(g.line)} 线</td>` : ''}
               ${ri === 0 ? `<td rowspan="${g.rows.length}">${esc(r.slotStart)}-${esc(r.slotEnd)}</td>` : ''}
               ${modelCells}
               <td class="grp-model">${esc(r.actualSku)}${r.actualIsDefault ? ' <span class="tag def">默认</span>' : ''}</td>
@@ -580,10 +547,10 @@
         });
 
         lockedBody.innerHTML = body.length ? body.join('') :
-          '<tr><td colspan="13" class="empty">当前筛选条件下没有排班数据</td></tr>';
+          '<tr><td colspan="13" class="empty">没有排班数据</td></tr>';
 
         document.getElementById('lockedSub').textContent =
-          `${activeDate} · ${activeLine ? activeLine + ' 线' : '全部产线'} · ${groups.length} 个时段 · ${list.length} 条计划`;
+          `全部日期 ${dates.length} 天 · 全部产线 · ${groups.length} 个时段 · ${list.length} 条计划`;
 
         lockedPager.innerHTML = `
           <span>共 ${groups.length} 个时段 · 第 ${page} / ${totalPages} 页</span>
@@ -599,13 +566,6 @@
         statusEl.textContent = `求解状态 ${D.status || '—'}${rosterTxt}`;
       }
 
-      dateSel.addEventListener('change', () => {
-        activeDate = dateSel.value;
-        page = 1;
-        render();
-      });
-
-      renderPills();
       render();
 
       /* ---------- 默认模型配置（写云端 schedule-config.json） ---------- */
@@ -833,7 +793,7 @@
       });
 
       /* ---------- 导出 Excel ---------- */
-      document.getElementById('exportBtn').addEventListener('click', () => exportLocked(locked, people, shortages, D, activeDate, activeLine));
+      document.getElementById('exportBtn').addEventListener('click', () => exportLocked(locked, people, shortages, D));
     }
 
     /* ---------- xlsx 生成（不压缩 zip） ---------- */
@@ -917,21 +877,23 @@
         { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }
 
-    function exportLocked(locked, people, shortages, D, date, line) {
-      const list = locked.filter(r => r.date === date && (!line || String(r.line) === String(line)));
-      if (!list.length) { alert('当前筛选条件下没有可导出的数据'); return; }
+    function exportLocked(locked, people, shortages, D) {
+      const list = locked;
+      if (!list.length) { alert('没有可导出的数据'); return; }
       const groups = new Map();
       list.forEach(r => {
-        const key = r.line + '|' + r.slot;
-        if (!groups.has(key)) groups.set(key, { line: r.line, slot: r.slot, rows: [] });
+        const key = r.date + '|' + r.line + '|' + r.slot;
+        if (!groups.has(key)) groups.set(key, { date: r.date, line: r.line, slot: r.slot, rows: [] });
         groups.get(key).rows.push(r);
       });
-      const sorted = [...groups.values()].sort((a, b) => Number(a.line) - Number(b.line) || a.slot - b.slot);
+      const sorted = [...groups.values()].sort((a, b) =>
+        a.date.localeCompare(b.date) || Number(a.line) - Number(b.line) || a.slot - b.slot);
 
-      const HEAD = ['产线', '时段', '锁定产品编码', '锁定用工人数', '区间开始', '区间结束',
+      const HEAD = ['预计生产时间', '产线', '时段', '锁定产品编码', '锁定用工人数', '区间开始', '区间结束',
         '实际产品编码', '实际用工人数', '实际开始', '实际结束', '实际用人', '机动人员'];
       const rows = [HEAD];
       sorted.forEach(g => {
+        const date = g.date;
         const gPeople = people.filter(p => p.date === date && String(p.line) === String(g.line) && p.slot === g.slot);
         const byJob = new Map();
         gPeople.forEach(p => {
@@ -950,6 +912,7 @@
 
         g.rows.forEach((r, i) => {
           rows.push([
+            i === 0 ? date : '',
             i === 0 ? g.line + ' 线' : '',
             i === 0 ? `${r.slotStart}-${r.slotEnd}` : '',
             i === 0 ? r.modelSku + (r.modelIsDefault ? '（默认模型）' : '') : '',
@@ -978,7 +941,7 @@
             : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
         }).join('') + '</row>';
       }).join('');
-      const widths = [12, 14, 18, 12, 12, 12, 18, 12, 12, 12, 42, 30];
+      const widths = [14, 12, 14, 18, 12, 12, 12, 18, 12, 12, 12, 42, 30];
       const sheetXml =
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
@@ -1031,7 +994,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `切片排班_${date}_${stamp}.xlsx`;
+      a.download = `切片排班_${stamp}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
