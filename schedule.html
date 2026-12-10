@@ -592,7 +592,11 @@
         document.getElementById('prevBtn').onclick = () => { page--; render(); };
         document.getElementById('nextBtn').onclick = () => { page++; render(); };
 
-        statusEl.textContent = `求解状态 ${D.status || '—'}`;
+        const rs = D.roster || {};
+        const rosterTxt = rs.source
+          ? ` · 名单${rs.source === 'cache' ? '用缓存' : '来自飞书'} ${rs.count || 0} 人${rs.fetchedAt ? '（' + rs.fetchedAt + '）' : ''}`
+          : '';
+        statusEl.textContent = `求解状态 ${D.status || '—'}${rosterTxt}`;
       }
 
       dateSel.addEventListener('change', () => {
