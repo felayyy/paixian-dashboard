@@ -315,7 +315,7 @@
         改完点「保存」写入云端，19:00 / 19:30 定时任务重算时生效。</p>
       <div class="cfg-body" id="cfgBody"></div>
       <div class="modal-actions">
-        <button id="cfgReset">全部恢复 4-3-2-1-4</button>
+        <button id="cfgReset">全部恢复 3-4-2-1-4</button>
         <button id="cfgCancel">取消</button>
         <button id="cfgSave" class="primary">保存</button>
       </div>
@@ -690,7 +690,7 @@
 
       const cfgModal = document.getElementById('cfgModal');
       const cfgBody = document.getElementById('cfgBody');
-      const BASE_MODEL = { '组装岗': 4, '背板锁附岗': 3, '成品内包岗': 2, '检包岗': 1, '成品外包岗': 4 };
+      const BASE_MODEL = { '组装岗': 3, '背板锁附岗': 4, '成品内包岗': 2, '检包岗': 1, '成品外包岗': 4 };
       const UNKNOWN_CATEGORY = D.unknownCategory || '未分类';
       // 本次数据涉及的品类；没数据时也至少给兜底项
       const categories = (D.categories && D.categories.length) ? D.categories : [UNKNOWN_CATEGORY];
@@ -723,7 +723,7 @@
               <strong>${esc(title)}</strong>
               ${cntTxt}${srcTxt}
               <span class="tot">合计 <b data-total="${esc(key)}">${sumOf(m)}</b> 人</span>
-              <button type="button" data-act="resetCat" data-cat="${esc(key)}">恢复 4-3-2-1-4</button>
+              <button type="button" data-act="resetCat" data-cat="${esc(key)}">恢复 3-4-2-1-4</button>
             </div>
             <div class="cfg-cat-body">
               ${JOB_ORDER.map(j => `
