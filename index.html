@@ -55,6 +55,15 @@
     .status { color: var(--muted); font-size: 12px; }
     .del-sel-btn { color: #b42318; border-color: #fecdca; }
     .del-sel-btn:hover:not(:disabled) { background: #fef3f2; }
+    .confirm-btn { color: #0f7b3d; border-color: #b7e4c7; }
+    .confirm-btn:hover:not(:disabled) { background: #f0fdf4; }
+    .confirm-btn.done { color: var(--muted); border-color: var(--line); background: #f6f7f9; }
+    .sched-link {
+      display: inline-flex; align-items: center; height: 32px; padding: 0 10px;
+      border: 1px solid #cfe0ff; border-radius: 6px; background: #eef4ff;
+      color: var(--blue); font-size: 13px; font-weight: 500; text-decoration: none;
+    }
+    .sched-link:hover { background: #dbe7ff; }
     .line-bar {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
@@ -265,6 +274,8 @@
       .toolbar .spacer { display: none; }
       #editStatus { width: 100%; order: 90; font-size: 11.5px; }
       #resetBtn { flex: 1 1 30%; }
+      .sched-link { height: 32px; padding: 0 9px; font-size: 12px; }
+      .confirm-btn { flex: 1 1 46%; }
       #editStatus { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .sel-sum { order: 89; }
       .mobile-only { display: inline-flex !important; align-items: center; justify-content: center; }
@@ -471,6 +482,8 @@
       <button id="delSelBtn" class="del-sel-btn" disabled>删除选中</button>
       <button id="delListBtn" disabled>已删除 (0)</button>
       <button id="undoBtn">撤销删除</button>
+      <button id="confirmBtn" class="confirm-btn" title="把当前排线明细标记为「已核对」，切片排班只读这份快照">确认核对完成</button>
+      <a id="schedLink" class="sched-link" href="schedule.html" title="查看切片排班表">切片排班表 →</a>
     </div>
     <div class="line-bar">
       <span class="line-label">线体</span>
@@ -1071,6 +1084,83 @@
       if (token && syncBadge.classList.contains('error')) { pushNow(); return; }
       showTokenModal('');
     });
+
+    /* ---------- 确认核对完成：把当前排线明细写成快照，供切片排班读取 ----------
+       快照写私有仓库的 confirmed.json。排班流水线只读这份快照，
+       所以「排班用哪份排线明细」由这里点按钮的时刻决定，不受页面后续改动影响。 */
+    const CONFIRM_KEY = STORAGE_KEY + '-confirmed';
+    const confirmBtn = document.getElementById('confirmBtn');
+
+    function paintConfirmBtn() {
+      let at = '';
+      try { at = localStorage.getItem(CONFIRM_KEY) || ''; } catch (e) {}
+      confirmBtn.classList.toggle('done', !!at);
+      confirmBtn.textContent = at ? `已核对 ${at.slice(5, 16)}` : '确认核对完成';
+    }
+
+    async function ghReadPath(path) {
+      const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}?ref=${SYNC.branch}`;
+      const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+      if (res.status === 404) return { sha: null, data: null };
+      if (!res.ok) throw await ghError(res, '读取');
+      const j = await res.json();
+      let data = null;
+      try { data = j.content ? JSON.parse(fromB64(j.content)) : null; } catch (e) {}
+      return { sha: j.sha, data };
+    }
+
+    async function ghWritePath(path, payload, message, sha) {
+      const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}`;
+      const body = { message, content: toB64(JSON.stringify(payload)), branch: SYNC.branch };
+      if (sha) body.sha = sha;
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw await ghError(res, '写入');
+    }
+
+    confirmBtn.addEventListener('click', async () => {
+      if (expired) { flash('当前没有可核对的计划'); return; }
+      if (!token) { showTokenModal('需要先配置云端 Token 才能提交核对快照'); return; }
+      if (!rows.length) { flash('当前没有可核对的计划'); return; }
+      const range = D.planRange[0] === D.planRange[1] ? D.planRange[0] : `${D.planRange[0]} 至 ${D.planRange[1]}`;
+      if (!confirm(`确认把当前 ${rows.length} 条排线明细标记为「已核对」？\n\n排产区间 ${range}\n切片排班将只读这份快照，之后在页面上改的需重新确认。`)) return;
+      confirmBtn.disabled = true;
+      const old = confirmBtn.textContent;
+      confirmBtn.textContent = '提交中…';
+      try {
+        // 排班只需要这几列，去掉与排班无关的字段减小体积
+        const snapRows = rows.map(r => ({
+          date: r.date, line: r.line, order: r.order, sku: r.sku,
+          customer: r.customer, category: r.category, spec: r.spec, style: r.style,
+          planQty: r.planQty, hours: r.hours, loaded: r.loaded === true,
+          readyTime: r.readyTime, workers: Number(r.workers) || 0
+        }));
+        const payload = {
+          base: BASE_ID,
+          sourceFile: D.sourceFile,
+          planRange: D.planRange,
+          confirmedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+          rows: snapRows
+        };
+        const cur = await ghReadPath('confirmed.json');
+        await ghWritePath('confirmed.json', payload,
+          `confirm: 核对完成 ${range} ${payload.confirmedAt}`, cur.sha);
+        try { localStorage.setItem(CONFIRM_KEY, payload.confirmedAt); } catch (e) {}
+        paintConfirmBtn();
+        flash(`已核对 ${snapRows.length} 条，排班将使用这份快照`);
+      } catch (err) {
+        const reason = err.detail || err.message || '未知错误';
+        flash(`提交失败：${reason}`);
+        if (err.status === 401 || err.status === 403 || err.status === 404) openTokenModalWithError(err);
+      } finally {
+        confirmBtn.disabled = false;
+        paintConfirmBtn();
+      }
+    });
+    paintConfirmBtn();
 
     /* ---------- 操作历史（Ctrl+Z 撤回） ---------- */
     const history = [];

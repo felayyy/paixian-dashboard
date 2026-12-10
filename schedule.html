@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>切片排班表</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --ink: #1f2328;
+      --muted: #6b7280;
+      --line: #e4e7eb;
+      --blue: #2563eb;
+      --red: #b42318;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      font-size: 13px; -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line);
+    }
+    .topbar h1 { margin: 0; font-size: 17px; font-weight: 600; }
+    .topbar .meta { color: var(--muted); font-size: 12px; }
+    .topbar-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    .main { padding: 16px 24px 40px; }
+    input, select, button {
+      font: inherit; font-size: 13px; color: var(--ink);
+      border: 1px solid #d6dae0; border-radius: 6px; background: #fff;
+      padding: 6px 9px; outline: none; height: 32px;
+    }
+    input:focus, select:focus { border-color: var(--blue); }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover:not(:disabled) { border-color: #b9bfc7; }
+    button.primary { background: #1f2328; color: #fff; border-color: #1f2328; }
+    button.primary:hover { background: #000; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .back-link {
+      display: inline-flex; align-items: center; height: 32px; padding: 0 10px;
+      border: 1px solid var(--line); border-radius: 6px; background: #fff;
+      color: var(--ink); font-size: 13px; text-decoration: none;
+    }
+    .back-link:hover { border-color: #b9bfc7; }
+    .toolbar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      padding: 10px 12px; margin-bottom: 12px;
+    }
+    .spacer { margin-left: auto; }
+    .status { color: var(--muted); font-size: 12px; }
+    .line-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      padding: 8px 12px; margin-bottom: 12px;
+    }
+    .line-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill-btn {
+      height: 26px; padding: 0 12px; font-size: 12px; border-radius: 999px;
+      border: 1px solid var(--line); color: var(--muted); background: #fff;
+    }
+    .pill-btn:hover { border-color: #b9bfc7; color: var(--ink); }
+    .pill-btn.active { background: #1f2328; border-color: #1f2328; color: #fff; }
+    .note {
+      margin-bottom: 12px; padding: 10px 14px; border-radius: 8px;
+      background: #fff8e6; border: 1px solid #fde68a; color: #92400e;
+      font-size: 12.5px; line-height: 1.7;
+    }
+    .note.err { background: #fef3f2; border-color: #fecdca; color: var(--red); }
+    .note.ok { background: #f0fdf4; border-color: #b7e4c7; color: #0f7b3d; }
+    .metrics { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .metric {
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      padding: 10px 14px; min-width: 110px;
+    }
+    .metric strong { display: block; font-size: 20px; font-weight: 600; line-height: 1.3; }
+    .metric span { color: var(--muted); font-size: 12px; }
+    .metric.warn strong { color: var(--red); }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      margin-bottom: 12px; overflow: hidden;
+    }
+    .card-head {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 10px 12px; border-bottom: 1px solid var(--line);
+    }
+    .card-head strong { font-size: 13.5px; }
+    .card-head .sub { color: var(--muted); font-size: 12px; }
+    .table-wrap { overflow: auto; max-height: 68vh; }
+    table { width: 100%; min-width: 1240px; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+    thead th {
+      position: sticky; top: 0; z-index: 3;
+      background: #fafbfc; color: var(--muted); font-weight: 600;
+      text-align: left; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
+    }
+    thead tr.sub-head th { top: 33px; }
+    thead th.grp { text-align: center; border-left: 1px solid var(--line); }
+    tbody td {
+      padding: 7px 8px; border-bottom: 1px solid #f0f2f4;
+      white-space: nowrap; vertical-align: middle;
+    }
+    tbody tr:hover td { background: #f3f6fd; }
+    tbody tr.slot-alt td { background: #fcfcfd; }
+    tbody tr.slot-alt:hover td { background: #f3f6fd; }
+    tbody tr.slot-start td { border-top: 1px solid var(--line); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .line-cell {
+      position: sticky; left: 0; z-index: 2; background: #fff;
+      border-right: 1px solid var(--line); font-weight: 600;
+    }
+    thead th.line-cell { z-index: 4; background: #fafbfc; }
+    tbody tr:hover td.line-cell { background: #f3f6fd; }
+    tbody tr.slot-alt td.line-cell { background: #fcfcfd; }
+    .grp-model { background: #f8fafc; }
+    .tag {
+      display: inline-block; height: 20px; line-height: 20px; padding: 0 7px;
+      border-radius: 999px; font-size: 11px; border: 1px solid var(--line);
+      background: #f6f7f9; color: var(--muted);
+    }
+    .tag.def { background: #fff8e6; border-color: #fde68a; color: #92400e; }
+    .tag.cross { background: #eef4ff; border-color: #cfe0ff; color: var(--blue); }
+    .tag.miss { background: #fef3f2; border-color: #fecdca; color: var(--red); font-weight: 600; }
+    .ell { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+    .labor-cell { white-space: normal; min-width: 260px; line-height: 1.8; }
+    .labor-group { margin-bottom: 2px; }
+    .labor-group > strong { display: inline-block; min-width: 96px; font-weight: 600; }
+    .labor-group .person { display: inline-block; margin-right: 6px; }
+    .rest-cell { white-space: normal; min-width: 170px; line-height: 1.8; }
+    .rest-cell .person { display: inline-block; margin-right: 6px; color: var(--muted); }
+    .empty { padding: 30px 12px; text-align: center; color: var(--muted); font-size: 12.5px; }
+    .pager {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 10px 12px; border-top: 1px solid var(--line);
+    }
+    .pager span { color: var(--muted); font-size: 12px; }
+    /* 口令门 */
+    .gate {
+      position: fixed; inset: 0; z-index: 999;
+      display: flex; align-items: center; justify-content: center; background: #f5f6f8;
+    }
+    .gate.hidden { display: none; }
+    .gate-card {
+      width: 320px; padding: 26px 24px; background: #fff;
+      border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, .08);
+    }
+    .gate-card h2 { margin: 0 0 6px; font-size: 16px; }
+    .gate-sub { margin: 0 0 16px; color: var(--muted); font-size: 12px; }
+    .gate-card input[type="password"] { width: 100%; height: 34px; }
+    .gate-remember {
+      display: flex; align-items: center; gap: 6px;
+      margin: 10px 0 14px; color: var(--muted); font-size: 12px;
+    }
+    .gate-remember input { height: 13px; width: 13px; margin: 0; accent-color: var(--blue); }
+    .gate-card button { width: 100%; height: 34px; }
+    .gate-error { min-height: 16px; margin-top: 10px; color: var(--red); font-size: 12px; }
+    /* 默认模型配置 */
+    .cfg-grid { display: flex; gap: 10px; flex-wrap: wrap; padding: 12px; }
+    .cfg-item { display: flex; align-items: center; gap: 6px; }
+    .cfg-item label { color: var(--muted); font-size: 12px; }
+    .cfg-item input { width: 68px; text-align: right; }
+    .cfg-total { padding: 0 12px 12px; color: var(--muted); font-size: 12px; }
+    .cfg-total b { color: var(--ink); font-size: 14px; }
+    .modal {
+      position: fixed; inset: 0; z-index: 1000; display: none;
+      align-items: center; justify-content: center; background: rgba(15, 23, 42, .35);
+    }
+    .modal.open { display: flex; }
+    .modal-card {
+      width: 420px; padding: 22px; background: #fff; border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, .18); font-size: 13px;
+    }
+    .modal-card h3 { margin: 0 0 8px; font-size: 15px; }
+    .modal-card p { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .modal-card textarea {
+      width: 100%; height: 78px; padding: 8px; resize: vertical;
+      border: 1px solid #d6dae0; border-radius: 6px; font: 12px/1.5 Consolas, monospace;
+    }
+    .modal-card textarea:focus { outline: none; border-color: var(--blue); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .modal-hint { min-height: 16px; margin-top: 8px; font-size: 12px; color: var(--red); white-space: pre-line; line-height: 1.7; }
+    .sync-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 26px; padding: 0 10px; border-radius: 999px;
+      border: 1px solid var(--line); background: #fff;
+      color: var(--muted); font-size: 12px; cursor: pointer;
+    }
+    .sync-badge:hover { border-color: #b9bfc7; color: var(--ink); }
+    .sync-badge .dot-state { width: 7px; height: 7px; border-radius: 50%; background: #c8cdd4; }
+    .sync-badge.ok .dot-state { background: #16a34a; }
+    .sync-badge.busy .dot-state { background: #f59e0b; }
+    .sync-badge.error .dot-state { background: #dc2626; }
+
+    @media (max-width: 760px) {
+      .topbar { padding: 10px 12px; }
+      .main { padding: 10px 12px calc(40px + env(safe-area-inset-bottom)); }
+      .toolbar { gap: 6px; padding: 8px; }
+      .toolbar select, .toolbar button { height: 32px; padding: 0 9px; font-size: 12px; }
+      .line-bar { padding: 8px 10px; }
+      .line-bar .line-label { display: none; }
+      .pill-group { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+      .pill-group::-webkit-scrollbar { display: none; }
+      .pill-btn { flex: 0 0 auto; height: 30px; }
+      .table-wrap { max-height: none; }
+      .metric { min-width: 92px; padding: 8px 10px; }
+      .metric strong { font-size: 17px; }
+      .cfg-grid { gap: 8px; padding: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="gate" id="gate">
+    <form class="gate-card" id="gateForm">
+      <h2>切片排班表</h2>
+      <p class="gate-sub">请输入访问口令</p>
+      <input type="password" id="gatePwd" placeholder="口令" autocomplete="current-password">
+      <label class="gate-remember"><input type="checkbox" id="gateRemember">记住口令（14 天内免输入）</label>
+      <button type="submit" class="primary">进入</button>
+      <div class="gate-error" id="gateError"></div>
+    </form>
+  </div>
+
+  <header class="topbar">
+    <h1>切片排班表</h1>
+    <span class="meta" id="meta"></span>
+    <div class="topbar-actions">
+      <span class="sync-badge" id="syncBadge" title="点击查看/设置云端存储 Token"><span class="dot-state"></span><span id="syncText">云同步未启用</span></span>
+      <a class="back-link" href="index.html">← 排线明细</a>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="note" id="note" hidden></div>
+
+    <div class="toolbar">
+      <select id="dateSel" title="排班日期"></select>
+      <button id="exportBtn" title="按当前筛选导出 Excel">导出 Excel</button>
+      <button id="cfgBtn" title="配置缺用工模型成品的默认岗位人数">默认模型配置</button>
+      <span class="spacer"></span>
+      <span class="status" id="status"></span>
+    </div>
+
+    <div class="line-bar">
+      <span class="line-label">线体</span>
+      <div class="pill-group" id="linePills"></div>
+    </div>
+
+    <div class="metrics" id="metrics"></div>
+
+    <div class="card">
+      <div class="card-head">
+        <strong>区间锁定表</strong>
+        <span class="sub" id="lockedSub"></span>
+      </div>
+      <div class="table-wrap">
+        <table id="lockedTable">
+          <thead>
+            <tr>
+              <th class="line-cell" rowspan="2">产线</th>
+              <th rowspan="2">时段</th>
+              <th class="grp" colspan="4">区间锁定用工模型</th>
+              <th class="grp" colspan="4">实际生产计划</th>
+              <th rowspan="2">实际用人</th>
+              <th rowspan="2">机动人员</th>
+            </tr>
+            <tr class="sub-head">
+              <th class="grp">产品编码</th><th>用工人数</th><th>区间开始</th><th>区间结束</th>
+              <th class="grp">产品编码</th><th>用工人数</th><th>实际开始</th><th>实际结束</th>
+            </tr>
+          </thead>
+          <tbody id="lockedBody"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="lockedPager"></div>
+    </div>
+  </main>
+
+  <div class="modal" id="cfgModal">
+    <div class="modal-card" style="width:520px;max-width:calc(100vw - 24px)">
+      <h3>默认用工模型配置</h3>
+      <p>没有用工模型的成品按这套人数排班。改完后点「保存」会写入云端，19:00 / 19:30 定时任务重算时生效。</p>
+      <div class="cfg-grid" id="cfgGrid"></div>
+      <div class="cfg-total" id="cfgTotal"></div>
+      <div class="modal-actions">
+        <button id="cfgReset">恢复 4-3-2-1-4</button>
+        <button id="cfgCancel">取消</button>
+        <button id="cfgSave" class="primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="tokenModal">
+    <div class="modal-card">
+      <h3>云端存储设置</h3>
+      <p>默认模型配置保存在私有仓库 <b id="repoName"></b> 的 <code>schedule-config.json</code>。<br>
+        请粘贴一个只对该仓库有 Contents 读写权限的 GitHub Token。</p>
+      <textarea id="tokenInput" placeholder="github_pat_..." spellcheck="false"></textarea>
+      <div class="modal-hint" id="tokenHint"></div>
+      <div class="modal-actions">
+        <button id="tokenClear">清除 Token</button>
+        <button id="tokenCancel">取消</button>
+        <button id="tokenSave" class="primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ---------- 加载加密数据 ---------- */
+    async function dataVersionKey() {
+      try {
+        const res = await fetch('schedule-version.json?_=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          const v = await res.json();
+          if (v && v.generatedAt) {
+            return encodeURIComponent(String(v.generatedAt) + '|' + (v.rev || ''));
+          }
+        }
+      } catch (e) {}
+      return '';
+    }
+    async function loadDataScript() {
+      const key = await dataVersionKey();
+      const src = 'schedule-data.js' + (key ? '?v=' + key : '');
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('schedule-data.js 加载失败'));
+        document.head.appendChild(s);
+      });
+    }
+  </script>
+  <script>
+    /* ---------- 口令解锁 ---------- */
+    const REMEMBER_KEY = 'schedule-dashboard-pwd';
+    const REMEMBER_DAYS = 14;
+    const gateEl = document.getElementById('gate');
+    const gateForm = document.getElementById('gateForm');
+    const gatePwd = document.getElementById('gatePwd');
+    const gateError = document.getElementById('gateError');
+    const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+    let ENC = null, dataError = null, loadingData = null;
+    function ensureData() {
+      if (ENC) return Promise.resolve();
+      if (loadingData) return loadingData;
+      loadingData = loadDataScript()
+        .then(() => {
+          ENC = window.ENC_SCHEDULE || null;
+          if (!ENC) throw new Error('排班数据文件内容异常');
+          dataError = null;
+        })
+        .catch(err => { dataError = err; })
+        .then(() => { loadingData = null; });
+      return loadingData;
+    }
+    async function gunzip(bytes) {
+      const ds = new DecompressionStream('gzip');
+      const stream = new Blob([bytes]).stream().pipeThrough(ds);
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    async function decryptData(password) {
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password),
+        { name: 'PBKDF2' }, false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: b64(ENC.salt), iterations: ENC.iter, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      let plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(ENC.iv) }, key, b64(ENC.data));
+      if (ENC.v >= 2) plain = await gunzip(plain);
+      return JSON.parse(new TextDecoder().decode(plain));
+    }
+    function rememberPwd(pwd) {
+      try { localStorage.setItem(REMEMBER_KEY, JSON.stringify({ p: pwd, exp: Date.now() + REMEMBER_DAYS * 864e5 })); } catch (e) {}
+    }
+    function readRememberedPwd() {
+      try {
+        const s = JSON.parse(localStorage.getItem(REMEMBER_KEY));
+        if (s && s.p && s.exp > Date.now()) return s.p;
+      } catch (e) {}
+      return '';
+    }
+    class BadPasswordError extends Error {}
+    class DataUnavailableError extends Error {}
+
+    async function unlock(pwd) {
+      await ensureData();
+      if (!ENC) throw new DataUnavailableError(dataError ? dataError.message : '排班数据暂时无法加载');
+      let payload;
+      try { payload = await decryptData(pwd); }
+      catch (e) { throw new BadPasswordError('口令不正确'); }
+      gateEl.classList.add('hidden');
+      bootApp(payload);
+      return true;
+    }
+
+    gateForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      gateError.textContent = '';
+      const pwd = gatePwd.value;
+      if (!pwd) { gateError.textContent = '请输入口令'; return; }
+      try {
+        await unlock(pwd);
+        if (document.getElementById('gateRemember').checked) rememberPwd(pwd);
+      } catch (err) {
+        if (err instanceof BadPasswordError) gateError.textContent = '口令不正确';
+        else gateError.textContent = `排班数据暂时无法加载（${err.message || '网络问题'}），请稍后重试`;
+      }
+    });
+
+    /* ---------- 主应用 ---------- */
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const fmt = new Intl.NumberFormat('zh-CN');
+    const JOB_ORDER = ['组装岗', '背板锁附岗', '成品内包岗', '检包岗', '成品外包岗'];
+
+    function bootApp(D) {
+      const locked = D.locked || [];
+      const people = D.people || [];
+      const shortages = D.shortages || [];
+      const slots = D.slots || [];
+
+      const dateSel = document.getElementById('dateSel');
+      const linePills = document.getElementById('linePills');
+      const lockedBody = document.getElementById('lockedBody');
+      const lockedPager = document.getElementById('lockedPager');
+      const statusEl = document.getElementById('status');
+      const noteEl = document.getElementById('note');
+
+      const dates = [...new Set(locked.map(r => r.date))].sort();
+      const lines = [...new Set(locked.map(r => r.line))].sort((a, b) => Number(a) - Number(b));
+      let activeDate = dates[0] || '';
+      let activeLine = '';
+      let page = 1;
+      const pageSize = 50;
+
+      document.getElementById('meta').textContent =
+        `生成 ${D.generatedAt} · 核对 ${D.confirmedAt || '—'} · 排产区间 ${(D.planRange || []).join(' ~ ')}`;
+
+      // 状态提示
+      const compressed = D.compressed || [];
+      if (!locked.length) {
+        noteEl.hidden = false;
+        noteEl.className = 'note err';
+        noteEl.textContent = '还没有排班数据。请先在「排线明细」页面点「确认核对完成」，19:00 / 19:30 定时任务会自动算出排班表。';
+      } else if (compressed.length) {
+        noteEl.hidden = false;
+        noteEl.className = 'note';
+        const worst = compressed.slice().sort((a, b) => a.scale - b.scale)[0];
+        noteEl.textContent = `有 ${compressed.length} 组「线体+日期」的计划总工时超过 ${D.hoursPerDay} 小时，已按比例压缩到 ${D.hoursPerDay} 小时（压缩最狠的是 ${worst.line} 线 ${worst.date}，原始 ${worst.rawMinutes} 分钟 → 保留 ${Math.round(worst.scale * 100)}%）。人力需求不受影响。`;
+      }
+
+      dateSel.innerHTML = dates.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+      dateSel.value = activeDate;
+
+      function renderPills() {
+        linePills.innerHTML = ['', ...lines].map(v => `
+          <button class="pill-btn ${String(activeLine) === String(v) ? 'active' : ''}" data-line="${esc(v)}">${v === '' ? '全部' : esc(v) + ' 线'}</button>`).join('');
+      }
+      linePills.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-line]');
+        if (!btn) return;
+        const v = btn.dataset.line;
+        activeLine = String(activeLine) === v ? '' : v;
+        page = 1;
+        renderPills();
+        render();
+      });
+
+      function currentLocked() {
+        return locked.filter(r => r.date === activeDate && (!activeLine || String(r.line) === String(activeLine)));
+      }
+
+      // 按「线体 + 时段」分组
+      function groupRows(list) {
+        const groups = new Map();
+        list.forEach(r => {
+          const key = r.line + '|' + r.slot;
+          if (!groups.has(key)) groups.set(key, { line: r.line, slot: r.slot, slotStart: r.slotStart, slotEnd: r.slotEnd, rows: [] });
+          groups.get(key).rows.push(r);
+        });
+        return [...groups.values()].sort((a, b) => Number(a.line) - Number(b.line) || a.slot - b.slot);
+      }
+
+      function laborCell(g) {
+        // 该线该时段的实际排班人员（按岗位分组）
+        const rows = people.filter(p => p.date === g.rows[0].date && String(p.line) === String(g.line) && p.slot === g.slot);
+        if (!rows.length) return '<span class="tag">未排班</span>';
+        const byJob = new Map();
+        rows.forEach(p => {
+          if (!byJob.has(p.jobName)) byJob.set(p.jobName, []);
+          byJob.get(p.jobName).push(p);
+        });
+        const order = new Map(JOB_ORDER.map((n, i) => [n, i]));
+        const parts = [...byJob.entries()]
+          .sort((a, b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99))
+          .map(([job, list]) => {
+            const names = list.map(p =>
+              `<span class="person">${esc(p.employeeName)}${p.isCrossLine ? ' <span class="tag cross" title="跨线支援，原属 ' + esc(p.homeLine) + ' 线">支援</span>' : ''}</span>`
+            ).join('');
+            return `<div class="labor-group"><strong>${esc(job)} ${list.length}人</strong>${names}</div>`;
+          });
+        // 缺口
+        const miss = shortages.filter(s => s.date === g.rows[0].date && String(s.line) === String(g.line) && s.slot === g.slot);
+        miss.forEach(s => {
+          parts.push(`<div class="labor-group"><span class="tag miss">${esc(s.jobName)} 缺 ${s.missing} 人</span></div>`);
+        });
+        return parts.join('');
+      }
+
+      function restCell(g) {
+        // 机动人员：该线原属员工中，本时段没有任何安排的人
+        const date = g.rows[0].date, line = String(g.line);
+        const assigned = new Set(people.filter(p => p.date === date && p.slot === g.slot).map(p => p.employeeNo));
+        const roster = new Map();
+        people.filter(p => p.date === date).forEach(p => {
+          if (String(p.homeLine) === line) roster.set(p.employeeNo, p.employeeName);
+        });
+        const rest = [...roster.entries()].filter(([no]) => !assigned.has(no)).map(([, name]) => name);
+        if (!rest.length) return '<span class="tag">无机动人员</span>';
+        return `<div><strong>机动 ${rest.length} 人</strong></div>` +
+          rest.map(n => `<span class="person">${esc(n)}</span>`).join('');
+      }
+
+      function render() {
+        const list = currentLocked();
+        const groups = groupRows(list);
+        const totalPages = Math.max(1, Math.ceil(groups.length / pageSize));
+        page = Math.max(1, Math.min(page, totalPages));
+        const slice = groups.slice((page - 1) * pageSize, page * pageSize);
+
+        // 线体跨行合并：统计每个线体在本页的行数
+        const lineRowCount = new Map();
+        slice.forEach(g => lineRowCount.set(g.line, (lineRowCount.get(g.line) || 0) + g.rows.length));
+        const lineSeen = new Set();
+
+        const body = [];
+        slice.forEach((g, gi) => {
+          g.rows.forEach((r, ri) => {
+            const isFirstOfLine = !lineSeen.has(g.line);
+            if (isFirstOfLine) lineSeen.add(g.line);
+            const modelCells = ri === 0 ? `
+              <td class="grp-model" rowspan="${g.rows.length}">${esc(r.modelSku)}${r.modelIsDefault ? ' <span class="tag def" title="该成品没有用工模型，用的是默认模型">默认</span>' : ''}</td>
+              <td class="grp-model num" rowspan="${g.rows.length}"><strong>${r.modelHeadcount}</strong> 人</td>
+              <td class="grp-model" rowspan="${g.rows.length}">${esc(r.slotStart)}</td>
+              <td class="grp-model" rowspan="${g.rows.length}">${esc(r.slotEnd)}</td>` : '';
+            const laborCells = ri === 0 ? `
+              <td class="labor-cell" rowspan="${g.rows.length}">${laborCell(g)}</td>
+              <td class="rest-cell" rowspan="${g.rows.length}">${restCell(g)}</td>` : '';
+            body.push(`<tr class="${g.slot % 2 ? 'slot-alt' : ''}${ri === 0 ? ' slot-start' : ''}">
+              ${isFirstOfLine ? `<td class="line-cell" rowspan="${lineRowCount.get(g.line)}">${esc(g.line)} 线</td>` : ''}
+              ${ri === 0 ? `<td rowspan="${g.rows.length}">${esc(r.slotStart)}-${esc(r.slotEnd)}</td>` : ''}
+              ${modelCells}
+              <td class="grp-model">${esc(r.actualSku)}${r.actualIsDefault ? ' <span class="tag def">默认</span>' : ''}</td>
+              <td class="grp-model num">${r.actualHeadcount} 人</td>
+              <td class="grp-model">${esc(r.actualStart)}</td>
+              <td class="grp-model">${esc(r.actualEnd)}</td>
+              ${laborCells}
+            </tr>`);
+          });
+        });
+
+        lockedBody.innerHTML = body.length ? body.join('') :
+          '<tr><td colspan="13" class="empty">当前筛选条件下没有排班数据</td></tr>';
+
+        document.getElementById('lockedSub').textContent =
+          `${activeDate} · ${activeLine ? activeLine + ' 线' : '全部产线'} · ${groups.length} 个时段 · ${list.length} 条计划`;
+
+        lockedPager.innerHTML = `
+          <span>共 ${groups.length} 个时段 · 第 ${page} / ${totalPages} 页</span>
+          <button id="prevBtn" ${page <= 1 ? 'disabled' : ''}>上一页</button>
+          <button id="nextBtn" ${page >= totalPages ? 'disabled' : ''}>下一页</button>`;
+        document.getElementById('prevBtn').onclick = () => { page--; render(); };
+        document.getElementById('nextBtn').onclick = () => { page++; render(); };
+
+        // 指标
+        const dayPeople = people.filter(p => p.date === activeDate && (!activeLine || String(p.line) === String(activeLine)));
+        const dayMiss = shortages.filter(s => s.date === activeDate && (!activeLine || String(s.line) === String(activeLine)));
+        const defRows = list.filter(r => r.modelIsDefault).length;
+        document.getElementById('metrics').innerHTML = `
+          <div class="metric"><strong>${fmt.format(new Set(list.map(r => r.line)).size)}</strong><span>涉及产线</span></div>
+          <div class="metric"><strong>${fmt.format(new Set(dayPeople.map(p => p.employeeNo)).size)}</strong><span>实际排班人员</span></div>
+          <div class="metric"><strong>${fmt.format(dayPeople.length)}</strong><span>岗位安排</span></div>
+          <div class="metric ${dayMiss.length ? 'warn' : ''}"><strong>${fmt.format(dayMiss.reduce((a, s) => a + s.missing, 0))}</strong><span>缺口人数</span></div>
+          <div class="metric"><strong>${fmt.format(defRows)}</strong><span>用默认模型的行</span></div>`;
+
+        statusEl.textContent = `求解状态 ${D.status || '—'}`;
+      }
+
+      dateSel.addEventListener('change', () => {
+        activeDate = dateSel.value;
+        page = 1;
+        render();
+      });
+
+      renderPills();
+      render();
+
+      /* ---------- 默认模型配置（写云端 schedule-config.json） ---------- */
+      const SYNC = { owner: 'felayyy', repo: 'paixian-plan-data', branch: 'main' };
+      const TOKEN_KEY = 'schedule-dashboard-token';
+      const encoder = new TextEncoder(), decoder = new TextDecoder();
+      const toB64 = str => {
+        const bytes = encoder.encode(str);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      };
+      const fromB64 = s => {
+        const bin = atob(String(s).replace(/\s/g, ''));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return decoder.decode(bytes);
+      };
+      let token = '';
+      try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+
+      const syncBadge = document.getElementById('syncBadge');
+      const syncText = document.getElementById('syncText');
+      const setSync = (state, text) => {
+        syncBadge.classList.remove('ok', 'busy', 'error');
+        if (state) syncBadge.classList.add(state);
+        syncText.textContent = text;
+      };
+      if (token) setSync('ok', '云同步已启用'); else setSync('', '云同步未启用');
+      const ghHeaders = () => ({
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28'
+      });
+      async function ghError(res, action) {
+        let msg = '';
+        try { const j = await res.json(); msg = j && j.message ? j.message : ''; } catch (e) {}
+        const err = new Error(msg || `HTTP ${res.status}`);
+        err.status = res.status; err.detail = msg; err.action = action;
+        return err;
+      }
+      async function ghReadPath(path) {
+        const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}?ref=${SYNC.branch}`;
+        const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+        if (res.status === 404) return { sha: null, data: null };
+        if (!res.ok) throw await ghError(res, '读取');
+        const j = await res.json();
+        let data = null;
+        try { data = j.content ? JSON.parse(fromB64(j.content)) : null; } catch (e) {}
+        return { sha: j.sha, data };
+      }
+      async function ghWritePath(path, payload, message, sha) {
+        const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}`;
+        const body = { message, content: toB64(JSON.stringify(payload)), branch: SYNC.branch };
+        if (sha) body.sha = sha;
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) throw await ghError(res, '写入');
+      }
+
+      const cfgModal = document.getElementById('cfgModal');
+      const cfgGrid = document.getElementById('cfgGrid');
+      const cfgTotal = document.getElementById('cfgTotal');
+      let cfgModel = { ...(D.defaultModel || {}) };
+      const BASE_MODEL = { '组装岗': 4, '背板锁附岗': 3, '成品内包岗': 2, '检包岗': 1, '成品外包岗': 4 };
+
+      function paintCfg() {
+        cfgGrid.innerHTML = JOB_ORDER.map(j => `
+          <div class="cfg-item">
+            <label>${esc(j)}</label>
+            <input type="number" min="0" step="1" data-job="${esc(j)}" value="${Number(cfgModel[j]) || 0}">
+          </div>`).join('');
+        const total = JOB_ORDER.reduce((a, j) => a + (Number(cfgModel[j]) || 0), 0);
+        cfgTotal.innerHTML = `合计 <b>${total}</b> 人`;
+      }
+      cfgGrid.addEventListener('input', e => {
+        const job = e.target.dataset.job;
+        if (!job) return;
+        cfgModel[job] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+        const total = JOB_ORDER.reduce((a, j) => a + (Number(cfgModel[j]) || 0), 0);
+        cfgTotal.innerHTML = `合计 <b>${total}</b> 人`;
+      });
+
+      document.getElementById('cfgBtn').addEventListener('click', () => {
+        paintCfg();
+        cfgModal.classList.add('open');
+      });
+      document.getElementById('cfgCancel').addEventListener('click', () => cfgModal.classList.remove('open'));
+      cfgModal.addEventListener('click', e => { if (e.target === cfgModal) cfgModal.classList.remove('open'); });
+      document.getElementById('cfgReset').addEventListener('click', () => {
+        cfgModel = { ...BASE_MODEL };
+        paintCfg();
+      });
+      document.getElementById('cfgSave').addEventListener('click', async () => {
+        if (!token) { cfgModal.classList.remove('open'); showTokenModal('保存默认模型需要先配置云端 Token'); return; }
+        const btn = document.getElementById('cfgSave');
+        btn.disabled = true;
+        try {
+          const cur = await ghReadPath('schedule-config.json');
+          const payload = { defaultModel: { ...cfgModel }, updatedAt: new Date().toLocaleString('zh-CN', { hour12: false }) };
+          await ghWritePath('schedule-config.json', payload,
+            `config: 默认用工模型 ${JOB_ORDER.map(j => cfgModel[j]).join('-')}`, cur.sha);
+          cfgModal.classList.remove('open');
+          setSync('ok', '默认模型已保存');
+          statusEl.textContent = `默认模型已保存，19:00 / 19:30 重算后生效`;
+        } catch (err) {
+          setSync('error', '保存失败');
+          alert(`保存失败：${err.detail || err.message}`);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      /* ---------- Token 弹窗 ---------- */
+      const tokenModal = document.getElementById('tokenModal');
+      const tokenInput = document.getElementById('tokenInput');
+      const tokenHint = document.getElementById('tokenHint');
+      document.getElementById('repoName').textContent = `${SYNC.owner}/${SYNC.repo}`;
+      function showTokenModal(hint) {
+        tokenInput.value = token;
+        tokenHint.textContent = hint || '';
+        tokenModal.classList.add('open');
+      }
+      syncBadge.addEventListener('click', () => showTokenModal(''));
+      document.getElementById('tokenCancel').addEventListener('click', () => tokenModal.classList.remove('open'));
+      document.getElementById('tokenClear').addEventListener('click', () => {
+        token = '';
+        try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+        tokenModal.classList.remove('open');
+        setSync('', '云同步未启用');
+      });
+      document.getElementById('tokenSave').addEventListener('click', () => {
+        const v = tokenInput.value.trim();
+        if (!v) { tokenHint.textContent = '请粘贴 Token'; return; }
+        token = v;
+        try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {}
+        tokenModal.classList.remove('open');
+        setSync('ok', '云同步已启用');
+      });
+
+      /* ---------- 导出 Excel ---------- */
+      document.getElementById('exportBtn').addEventListener('click', () => exportLocked(locked, people, shortages, D, activeDate, activeLine));
+    }
+
+    /* ---------- xlsx 生成（不压缩 zip） ---------- */
+    const xmlEsc = v => String(v ?? '').replace(/[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+    const colName = i => {
+      let s = '';
+      for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+      return s;
+    };
+    const CRC_TABLE = (() => {
+      const t = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        t[n] = c >>> 0;
+      }
+      return t;
+    })();
+    const crc32 = bytes => {
+      let c = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    function zipStore(files) {
+      const now = new Date();
+      const time = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xffff;
+      const date = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xffff;
+      const parts = [], central = [];
+      let offset = 0;
+      files.forEach(f => {
+        const name = new TextEncoder().encode(f.name);
+        const crc = crc32(f.data);
+        const size = f.data.length;
+        const lh = new Uint8Array(30 + name.length);
+        const dv = new DataView(lh.buffer);
+        dv.setUint32(0, 0x04034b50, true);
+        dv.setUint16(4, 20, true);
+        dv.setUint16(6, 0x0800, true);
+        dv.setUint16(8, 0, true);
+        dv.setUint16(10, time, true);
+        dv.setUint16(12, date, true);
+        dv.setUint32(14, crc, true);
+        dv.setUint32(18, size, true);
+        dv.setUint32(22, size, true);
+        dv.setUint16(26, name.length, true);
+        lh.set(name, 30);
+        parts.push(lh, f.data);
+        central.push({ name, crc, size, offset });
+        offset += lh.length + size;
+      });
+      const cdParts = [];
+      let cdSize = 0;
+      central.forEach(c => {
+        const ch = new Uint8Array(46 + c.name.length);
+        const dv = new DataView(ch.buffer);
+        dv.setUint32(0, 0x02014b50, true);
+        dv.setUint16(4, 20, true);
+        dv.setUint16(6, 20, true);
+        dv.setUint16(8, 0x0800, true);
+        dv.setUint16(10, 0, true);
+        dv.setUint16(12, time, true);
+        dv.setUint16(14, date, true);
+        dv.setUint32(16, c.crc, true);
+        dv.setUint32(20, c.size, true);
+        dv.setUint32(24, c.size, true);
+        dv.setUint16(28, c.name.length, true);
+        dv.setUint32(42, c.offset, true);
+        ch.set(c.name, 46);
+        cdParts.push(ch);
+        cdSize += ch.length;
+      });
+      const eocd = new Uint8Array(22);
+      const dv = new DataView(eocd.buffer);
+      dv.setUint32(0, 0x06054b50, true);
+      dv.setUint16(8, central.length, true);
+      dv.setUint16(10, central.length, true);
+      dv.setUint32(12, cdSize, true);
+      dv.setUint32(16, offset, true);
+      return new Blob([...parts, ...cdParts, eocd],
+        { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+
+    function exportLocked(locked, people, shortages, D, date, line) {
+      const list = locked.filter(r => r.date === date && (!line || String(r.line) === String(line)));
+      if (!list.length) { alert('当前筛选条件下没有可导出的数据'); return; }
+      const groups = new Map();
+      list.forEach(r => {
+        const key = r.line + '|' + r.slot;
+        if (!groups.has(key)) groups.set(key, { line: r.line, slot: r.slot, rows: [] });
+        groups.get(key).rows.push(r);
+      });
+      const sorted = [...groups.values()].sort((a, b) => Number(a.line) - Number(b.line) || a.slot - b.slot);
+
+      const HEAD = ['产线', '时段', '锁定产品编码', '锁定用工人数', '区间开始', '区间结束',
+        '实际产品编码', '实际用工人数', '实际开始', '实际结束', '实际用人', '机动人员'];
+      const rows = [HEAD];
+      sorted.forEach(g => {
+        const gPeople = people.filter(p => p.date === date && String(p.line) === String(g.line) && p.slot === g.slot);
+        const byJob = new Map();
+        gPeople.forEach(p => {
+          if (!byJob.has(p.jobName)) byJob.set(p.jobName, []);
+          byJob.get(p.jobName).push(p.employeeName + (p.isCrossLine ? '（支援）' : ''));
+        });
+        const labor = [...byJob.entries()].map(([j, names]) => `${j} ${names.length}人：${names.join('、')}`).join('\n');
+        const miss = shortages.filter(s => s.date === date && String(s.line) === String(g.line) && s.slot === g.slot)
+          .map(s => `${s.jobName} 缺 ${s.missing} 人`).join('\n');
+        const assigned = new Set(people.filter(p => p.date === date && p.slot === g.slot).map(p => p.employeeNo));
+        const roster = new Map();
+        people.filter(p => p.date === date && String(p.homeLine) === String(g.line)).forEach(p => roster.set(p.employeeNo, p.employeeName));
+        const rest = [...roster.entries()].filter(([no]) => !assigned.has(no)).map(([, n]) => n);
+        const restTxt = rest.length ? `机动 ${rest.length} 人：${rest.join('、')}` : '无机动人员';
+        const laborTxt = [labor, miss].filter(Boolean).join('\n') || '未排班';
+
+        g.rows.forEach((r, i) => {
+          rows.push([
+            i === 0 ? g.line + ' 线' : '',
+            i === 0 ? `${r.slotStart}-${r.slotEnd}` : '',
+            i === 0 ? r.modelSku + (r.modelIsDefault ? '（默认模型）' : '') : '',
+            i === 0 ? r.modelHeadcount : '',
+            i === 0 ? r.slotStart : '',
+            i === 0 ? r.slotEnd : '',
+            r.actualSku + (r.actualIsDefault ? '（默认模型）' : ''),
+            r.actualHeadcount,
+            r.actualStart,
+            r.actualEnd,
+            i === 0 ? laborTxt : '',
+            i === 0 ? restTxt : ''
+          ]);
+        });
+      });
+
+      const enc = new TextEncoder();
+      const f = (name, text) => ({ name, data: enc.encode(text) });
+      const sheetRows = rows.map((cells, idx) => {
+        const n = idx + 1;
+        return `<row r="${n}">` + cells.map((c, i) => {
+          const ref = colName(i) + n;
+          const s = String(c ?? '');
+          if (typeof c === 'number' && Number.isFinite(c)) return `<c r="${ref}"><v>${c}</v></c>`;
+          return s === '' ? `<c r="${ref}"/>`
+            : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
+        }).join('') + '</row>';
+      }).join('');
+      const widths = [12, 14, 18, 12, 12, 12, 18, 12, 12, 12, 42, 30];
+      const sheetXml =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' +
+        `<sheetData>${sheetRows}</sheetData></worksheet>`;
+
+      const blob = zipStore([
+        f('[Content_Types].xml',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+          '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+          '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+          '</Types>'),
+        f('_rels/.rels',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          '</Relationships>'),
+        f('xl/workbook.xml',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+          '<sheets><sheet name="切片排班" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+        f('xl/_rels/workbook.xml.rels',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+          '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          '</Relationships>'),
+        f('xl/styles.xml',
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+          '<fonts count="2"><font><sz val="11"/><name val="等线"/></font>' +
+          '<font><b/><sz val="11"/><name val="等线"/></font></fonts>' +
+          '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+          '<borders count="1"><border/></borders>' +
+          '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+          '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+          '<xf numFmtId="0" fontId="1" fillId="0" applyFont="1" xfId="0"/></cellXfs>' +
+          '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+          '</styleSheet>'),
+        f('xl/worksheets/sheet1.xml', sheetXml)
+      ]);
+      const d = new Date();
+      const p = n => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `切片排班_${date}_${stamp}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      document.getElementById('status').textContent = `已导出 ${list.length} 条到 Excel`;
+    }
+
+    /* ---------- 启动：记住的口令直接进 ---------- */
+    (async () => {
+      const saved = readRememberedPwd();
+      if (!saved) { gatePwd.focus(); return; }
+      gatePwd.value = saved;
+      try {
+        await unlock(saved);
+      } catch (err) {
+        if (err instanceof BadPasswordError) { try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {} }
+        gatePwd.focus();
+      }
+    })();
+  </script>
+</body>
+</html>
