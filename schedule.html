@@ -312,7 +312,7 @@
     <div class="modal-card cfg-modal-card">
       <h3>默认用工模型配置（按品类）</h3>
       <p>没有用工模型的成品，按它所属品类的人数排班。品类取自排线明细的「品类」字段。<br>
-        改完点「保存」写入云端，19:00 / 19:30 定时任务重算时生效。</p>
+        改完点「保存」会同时写入云端和本机浏览器：弹窗立刻显示新值，刷新后也还在；表格里的用工人数要等 19:00 / 19:30 定时任务重算后才更新。</p>
       <div class="cfg-body" id="cfgBody"></div>
       <div class="modal-actions">
         <button id="cfgReset">全部恢复 3-4-2-1-4</button>
@@ -697,11 +697,18 @@
       const catStats = D.categoryStats || {};
       // 编辑副本：{ 品类: {岗位: 人数} }，键为品类名；兜底单独用 FALLBACK_KEY
       const FALLBACK_KEY = '__fallback__';
+      // 本机保存的配置：保存时除了写云端，也写 localStorage，
+      // 这样刷新后弹窗仍然显示你存的值，不用等定时任务重算
+      const CFG_KEY = 'schedule-config-local';
+      let localCfg = null;
+      try { localCfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) {}
+      const savedByCat = () => (localCfg && localCfg.defaultModels) || D.defaultModels || {};
       let cfgDraft = {};
       const freshDraft = () => {
-        const d = { [FALLBACK_KEY]: { ...BASE_MODEL, ...(D.defaultModel || {}) } };
+        const base = (localCfg && localCfg.defaultModel) || D.defaultModel || {};
+        const d = { [FALLBACK_KEY]: { ...BASE_MODEL, ...base } };
         categories.forEach(cat => {
-          const saved = (D.defaultModels || {})[cat];
+          const saved = savedByCat()[cat];
           d[cat] = saved ? { ...BASE_MODEL, ...saved } : { ...BASE_MODEL };
         });
         return d;
@@ -712,7 +719,7 @@
       function catBlockHtml(key, title, isFallback) {
         const m = cfgDraft[key];
         const st = catStats[key];
-        const custom = !isFallback && (D.defaultModels || {})[key];
+        const custom = !isFallback && savedByCat()[key];
         const cntTxt = st ? `<span class="cnt">覆盖 ${st.rows} 条锁定记录</span>` : '';
         const srcTxt = isFallback
           ? '<span class="src">兜底：品类没单独配时用这套</span>'
@@ -760,7 +767,20 @@
         paintCfg();
       });
 
-      document.getElementById('cfgBtn').addEventListener('click', () => {
+      document.getElementById('cfgBtn').addEventListener('click', async () => {
+        // 页面数据是上次重算的结果，可能比云端旧。先读云端，读不到再用本机/页面数据，
+        // 否则保存时会把页面上看不到的云端配置覆盖掉。
+        if (token) {
+          try {
+            const cur = await ghReadPath('schedule-config.json');
+            if (cur.data) {
+              localCfg = cur.data;
+              try { localStorage.setItem(CFG_KEY, JSON.stringify(cur.data)); } catch (e) {}
+              if (cur.data.defaultModel) D.defaultModel = { ...cur.data.defaultModel };
+              if (cur.data.defaultModels) D.defaultModels = { ...cur.data.defaultModels };
+            }
+          } catch (e) {}
+        }
         cfgDraft = freshDraft();
         paintCfg();
         cfgModal.classList.add('open');
@@ -788,9 +808,14 @@
           categories.forEach(cat => { payload.defaultModels[cat] = { ...cfgDraft[cat] }; });
           const summary = categories.map(cat => `${cat} ${JOB_ORDER.map(j => cfgDraft[cat][j]).join('-')}`).join('；');
           await ghWritePath('schedule-config.json', payload, `config: 按品类默认用工模型 ${summary}`, cur.sha);
+          // 云端写成功后再存本机，并同步内存里的 D，弹窗立刻显示新值
+          try { localStorage.setItem(CFG_KEY, JSON.stringify(payload)); } catch (e) {}
+          localCfg = payload;
+          D.defaultModel = { ...payload.defaultModel };
+          D.defaultModels = { ...payload.defaultModels };
           cfgModal.classList.remove('open');
           setSync('ok', '默认模型已保存');
-          statusEl.textContent = `已保存 ${categories.length} 个品类的默认模型，19:00 / 19:30 重算后生效`;
+          statusEl.textContent = `已保存 ${categories.length} 个品类的默认模型（本机立即显示，表格数据 19:00 / 19:30 重算后更新）`;
         } catch (err) {
           setSync('error', '保存失败');
           alert(`保存失败：${err.detail || err.message}`);
