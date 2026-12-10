@@ -454,7 +454,7 @@
           groups.get(key).rows.push(r);
         });
         return [...groups.values()].sort((a, b) =>
-          a.date.localeCompare(b.date) || Number(a.line) - Number(b.line) || a.slot - b.slot);
+          Number(a.line) - Number(b.line) || a.date.localeCompare(b.date) || a.slot - b.slot);
       }
 
       function laborCell(g) {
@@ -504,20 +504,16 @@
         page = Math.max(1, Math.min(page, totalPages));
         const slice = groups.slice((page - 1) * pageSize, page * pageSize);
 
-        // 产线跨行合并：按「日期 + 线体」统计本页行数（不同日期的同一线体不合并）
+        // 产线跨行合并：按线体统计本页行数（已按线体排序，同一线体连续）
         const lineRowCount = new Map();
-        slice.forEach(g => {
-          const k = g.date + '|' + g.line;
-          lineRowCount.set(k, (lineRowCount.get(k) || 0) + g.rows.length);
-        });
+        slice.forEach(g => lineRowCount.set(g.line, (lineRowCount.get(g.line) || 0) + g.rows.length));
         const lineSeen = new Set();
 
         const body = [];
         slice.forEach((g, gi) => {
           g.rows.forEach((r, ri) => {
-            const lineKey = g.date + '|' + g.line;
-            const isFirstOfLine = !lineSeen.has(lineKey);
-            if (isFirstOfLine) lineSeen.add(lineKey);
+            const isFirstOfLine = !lineSeen.has(g.line);
+            if (isFirstOfLine) lineSeen.add(g.line);
             const modelCells = ri === 0 ? `
               <td class="grp-model" rowspan="${g.rows.length}">${esc(r.modelSku)}${r.modelIsDefault ? ' <span class="tag def" title="该成品没有用工模型，用的是默认模型">默认</span>' : ''}</td>
               <td class="grp-model num" rowspan="${g.rows.length}"><strong>${r.modelHeadcount}</strong> 人</td>
@@ -527,7 +523,7 @@
               <td class="labor-cell" rowspan="${g.rows.length}">${laborCell(g)}</td>
               <td class="rest-cell" rowspan="${g.rows.length}">${restCell(g)}</td>` : '';
             body.push(`<tr class="${g.slot % 2 ? 'slot-alt' : ''}${ri === 0 ? ' slot-start' : ''}">
-              ${isFirstOfLine ? `<td class="line-cell" rowspan="${lineRowCount.get(lineKey)}">${esc(g.line)} 线</td>` : ''}
+              ${isFirstOfLine ? `<td class="line-cell" rowspan="${lineRowCount.get(g.line)}">${esc(g.line)} 线</td>` : ''}
               ${ri === 0 ? `<td rowspan="${g.rows.length}">${esc(r.slotStart)}-${esc(r.slotEnd)}</td>` : ''}
               ${modelCells}
               <td class="grp-model">${esc(r.actualSku)}${r.actualIsDefault ? ' <span class="tag def">默认</span>' : ''}</td>
@@ -880,7 +876,7 @@
         groups.get(key).rows.push(r);
       });
       const sorted = [...groups.values()].sort((a, b) =>
-        a.date.localeCompare(b.date) || Number(a.line) - Number(b.line) || a.slot - b.slot);
+        Number(a.line) - Number(b.line) || a.date.localeCompare(b.date) || a.slot - b.slot);
 
       const HEAD = ['预计生产时间', '产线', '时段', '锁定产品编码', '锁定用工人数', '区间开始', '区间结束',
         '实际产品编码', '实际用工人数', '实际开始', '实际结束', '实际用人', '机动人员'];
