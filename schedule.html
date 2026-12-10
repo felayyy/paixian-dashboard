@@ -73,14 +73,6 @@
     }
     .note.err { background: #fef3f2; border-color: #fecdca; color: var(--red); }
     .note.ok { background: #f0fdf4; border-color: #b7e4c7; color: #0f7b3d; }
-    .metrics { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-    .metric {
-      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
-      padding: 10px 14px; min-width: 110px;
-    }
-    .metric strong { display: block; font-size: 20px; font-weight: 600; line-height: 1.3; }
-    .metric span { color: var(--muted); font-size: 12px; }
-    .metric.warn strong { color: var(--red); }
     .card {
       background: var(--card); border: 1px solid var(--line); border-radius: 8px;
       margin-bottom: 12px; overflow: hidden;
@@ -232,8 +224,6 @@
       .pill-group::-webkit-scrollbar { display: none; }
       .pill-btn { flex: 0 0 auto; height: 30px; }
       .table-wrap { max-height: none; }
-      .metric { min-width: 92px; padding: 8px 10px; }
-      .metric strong { font-size: 17px; }
       .cfg-modal-card { width: calc(100vw - 16px); padding: 14px; }
       .cfg-body { max-height: 70vh; }
       .cfg-cat-body { gap: 8px; padding: 8px 10px; }
@@ -277,8 +267,6 @@
       <span class="line-label">线体</span>
       <div class="pill-group" id="linePills"></div>
     </div>
-
-    <div class="metrics" id="metrics"></div>
 
     <div class="card">
       <div class="card-head">
@@ -603,17 +591,6 @@
           <button id="nextBtn" ${page >= totalPages ? 'disabled' : ''}>下一页</button>`;
         document.getElementById('prevBtn').onclick = () => { page--; render(); };
         document.getElementById('nextBtn').onclick = () => { page++; render(); };
-
-        // 指标
-        const dayPeople = people.filter(p => p.date === activeDate && (!activeLine || String(p.line) === String(activeLine)));
-        const dayMiss = shortages.filter(s => s.date === activeDate && (!activeLine || String(s.line) === String(activeLine)));
-        const defRows = list.filter(r => r.modelIsDefault).length;
-        document.getElementById('metrics').innerHTML = `
-          <div class="metric"><strong>${fmt.format(new Set(list.map(r => r.line)).size)}</strong><span>涉及产线</span></div>
-          <div class="metric"><strong>${fmt.format(new Set(dayPeople.map(p => p.employeeNo)).size)}</strong><span>实际排班人员</span></div>
-          <div class="metric"><strong>${fmt.format(dayPeople.length)}</strong><span>岗位安排</span></div>
-          <div class="metric ${dayMiss.length ? 'warn' : ''}"><strong>${fmt.format(dayMiss.reduce((a, s) => a + s.missing, 0))}</strong><span>缺口人数</span></div>
-          <div class="metric"><strong>${fmt.format(defRows)}</strong><span>用默认模型的行</span></div>`;
 
         statusEl.textContent = `求解状态 ${D.status || '—'}`;
       }
