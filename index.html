@@ -29,6 +29,46 @@
       padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line);
     }
     .topbar h1 { margin: 0; font-size: 17px; font-weight: 600; }
+    /* 计划日期下拉：查看历史核对过的计划（只读） */
+    .datepick { position: relative; }
+    .datepick-btn { height: 30px; padding: 0 11px; font-size: 12.5px; }
+    .datepick-btn.active { background: #eef4ff; border-color: #cfe0ff; color: var(--blue); }
+    .datepick-menu {
+      position: absolute; top: 36px; left: 0; z-index: 50;
+      min-width: 260px; max-height: 60vh; overflow: auto;
+      background: #fff; border: 1px solid var(--line); border-radius: 8px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, .14); padding: 6px;
+    }
+    .datepick-menu[hidden] { display: none; }
+    .datepick-head {
+      padding: 4px 8px 8px; color: var(--muted); font-size: 11.5px; line-height: 1.6;
+      border-bottom: 1px solid var(--line); margin-bottom: 4px;
+    }
+    .datepick-item {
+      display: block; width: 100%; text-align: left; height: auto;
+      padding: 7px 9px; border: none; border-radius: 6px; background: transparent;
+      font-size: 12.5px; line-height: 1.5;
+    }
+    .datepick-item:hover { background: #f3f6fd; }
+    .datepick-item.current { font-weight: 600; color: var(--blue); }
+    .datepick-item small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+    .datepick-empty { padding: 12px 9px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    /* 历史只读模式 */
+    body.history-mode .grip,
+    body.history-mode .row-chk,
+    body.history-mode .line-select,
+    body.history-mode .cell-input,
+    body.history-mode .load-btn { pointer-events: none; opacity: .55; }
+    body.history-mode .toolbar .del-sel-btn,
+    body.history-mode #undoBtn,
+    body.history-mode #confirmBtn,
+    body.history-mode #delListBtn { display: none; }
+    .history-note {
+      margin-bottom: 12px; padding: 10px 14px; border-radius: 8px;
+      background: #eef4ff; border: 1px solid #cfe0ff; color: #1e40af;
+      font-size: 12.5px; line-height: 1.7;
+    }
+    .history-note b { font-weight: 600; }
     .topbar .hint { margin-left: auto; }
     .topbar .topbar-actions { margin-left: 12px; }
     .meta { color: var(--muted); font-size: 12px; }
@@ -276,6 +316,9 @@
       #resetBtn { flex: 1 1 30%; }
       .sched-link { height: 32px; padding: 0 9px; font-size: 12px; }
       .confirm-btn { flex: 1 1 46%; }
+      .datepick-btn { height: 30px; padding: 0 10px; font-size: 12px; }
+      .datepick-menu { min-width: 240px; max-height: 56vh; }
+      .datepick-item { padding: 8px 9px; font-size: 13px; }
       #editStatus { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .sel-sum { order: 89; }
       .mobile-only { display: inline-flex !important; align-items: center; justify-content: center; }
@@ -460,6 +503,10 @@
 
   <header class="topbar">
     <h1>排线明细</h1>
+    <div class="datepick">
+      <button id="planDateBtn" class="datepick-btn" title="查看之前核对过的计划明细（只读）">计划日期</button>
+      <div class="datepick-menu" id="planDateMenu" hidden></div>
+    </div>
     <span class="hint">拖行首 ⠿ 可调顺序（多选时整组移动），拖到线体胶囊上可改线体；按住已选行上下的文本拖动可框选，Backspace 删除选中，Ctrl+Z 撤回，右键取消多选</span>
     <div class="topbar-actions">
       <span class="sync-badge" id="syncBadge" title="点击查看/设置云端存储 Token"><span class="dot-state"></span><span id="syncText">云同步未启用</span></span>
@@ -491,6 +538,7 @@
     </div>
 
     <div class="day-note" id="dayNote" hidden></div>
+    <div class="history-note" id="historyNote" hidden></div>
 
     <div class="table-wrap">
       <table>
@@ -785,8 +833,12 @@
     const LOCAL_TS_KEY = STORAGE_KEY + '-ts';
     let localTs = 0;
     try { localTs = Number(localStorage.getItem(LOCAL_TS_KEY)) || 0; } catch (e) {}
+    // 历史只读模式标记：saveState / 拖拽 / 删除等都要先看它
+    let historyMode = false;
     const saveState = () => {
       if (expired) return;
+      // 历史只读模式：改历史数据不写本地、不推云端
+      if (historyMode) return;
       try { localStorage.setItem(LOCAL_TS_KEY, String(Date.now())); } catch (e) {}
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ rows, deletedRows }));
       schedulePush();
@@ -996,6 +1048,8 @@
     function applyRemoteState(remote) {
       // 数据已过期：旧批次计划不写回表格，避免改了却无法保存的误操作
       if (expired) return;
+      // 正在看历史计划：云端自动同步不能覆盖它
+      if (historyMode) return;
       // 流水线新命中的装柜标记：只增不删，不清除页面已有的手工标记
       rows = applyPipelineMarks((remote.rows || []).map(hydrate));
       deletedRows = applyPipelineMarks((remote.deletedRows || []).map(hydrate));
@@ -1162,6 +1216,195 @@
     });
     paintConfirmBtn();
 
+    /* ---------- 计划日期：查看历史核对过的计划（只读） ----------
+       历史数据来自私有仓 plan.json 的 git 历史：每次保存的 commit message 是
+       「plan: YYYY-MM-DD 至 YYYY-MM-DD 时间」，同一批次取最后一次提交即最终核对结果。
+       「计划日期」= 排产区间里的日期；选某天就展示前一天核对的那批计划里属于这一天的行。
+       历史模式只读：不写 localStorage、不推送云端、不允许拖拽/改线体/删除。 */
+    const planDateBtn = document.getElementById('planDateBtn');
+    const planDateMenu = document.getElementById('planDateMenu');
+    const historyNote = document.getElementById('historyNote');
+    const HISTORY_DAYS = 7;
+    let historyKey = '';
+    // 进入历史模式前的现场，切回当前批次时原样恢复
+    let savedLive = null;
+
+    const dayOf = s => String(s || '').trim().slice(0, 10);
+
+    function setHistoryMode(on) {
+      historyMode = on;
+      document.body.classList.toggle('history-mode', on);
+      planDateBtn.classList.toggle('active', on);
+      planDateBtn.textContent = on ? `计划日期：${historyKey}` : '计划日期';
+      historyNote.hidden = !on;
+      if (!on) {
+        historyKey = '';
+        if (savedLive) {
+          rows = savedLive.rows; deletedRows = savedLive.deletedRows;
+          savedLive = null;
+        }
+      }
+      // 进入与退出都要重绘：rows 已换成历史数据（或已恢复成当前批次）
+      selected.clear();
+      lastChkIdx = -1;
+      page = 1;
+      rebuildFilterOptions();
+      applyFilter(false);
+    }
+
+    // 列出生效的批次：plan.json 的提交信息里带排产区间
+    async function listBatches() {
+      const batches = new Map();  // planRange 起点 -> { start, end, sha, when }
+      for (let page = 1; page <= 6; page++) {
+        const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/commits?path=${SYNC.path}&per_page=100&page=${page}`;
+        const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+        if (!res.ok) throw await ghError(res, '读取历史');
+        const list = await res.json();
+        if (!Array.isArray(list) || !list.length) break;
+        for (const c of list) {
+          const m = /(\d{4}-\d{2}-\d{2})\s*至\s*(\d{4}-\d{2}-\d{2})/.exec(c.commit.message || '');
+          if (!m) continue;
+          // 列表按时间倒序，首次出现即该批次最后一次提交
+          if (!batches.has(m[1])) batches.set(m[1], { start: m[1], end: m[2], sha: c.sha, when: c.commit.author.date });
+        }
+        if (list.length < 100) break;
+      }
+      return [...batches.values()].sort((a, b) => a.start < b.start ? 1 : -1);
+    }
+
+    async function loadBatch(sha) {
+      const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.path}?ref=${sha}`;
+      const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+      if (!res.ok) throw await ghError(res, '读取历史版本');
+      const j = await res.json();
+      return JSON.parse(fromB64(j.content));
+    }
+
+    // 取某计划日期对应的行：该日期落在哪个批次的排产区间，就从那个批次里筛出这一天的计划
+    function pickDate(batch, date) {
+      const r = (batch.rows || []).filter(x => dayOf(x.date) === date);
+      const del = (batch.deletedRows || []).filter(x => dayOf(x.date) === date);
+      return { rows: r.map(hydrate), deletedRows: del.map(hydrate) };
+    }
+
+    async function showPlanDate(date, batch) {
+      if (!savedLive) savedLive = { rows, deletedRows };
+      const picked = pickDate(batch, date);
+      historyKey = date;
+      rows = picked.rows;
+      deletedRows = picked.deletedRows;
+      selected.clear();
+      page = 1;
+      activeLine = '';
+      renderLinePills();
+      rebuildFilterOptions();
+      setHistoryMode(true);
+      // 顺带统计这一批的核对情况
+      const allRows = (batch.rows || []).length;
+      const allDel = (batch.deletedRows || []).length;
+      const when = batch.when ? new Date(batch.when).toLocaleString('zh-CN', { hour12: false }) : '';
+      historyNote.innerHTML =
+        `正在查看 <b>${esc(date)}</b> 的历史计划（只读，不能修改）。` +
+        `该计划来自 <b>${esc(dayOf(batch.start))} ~ ${esc(dayOf(batch.end))}</b> 批次` +
+        (when ? `，最后保存于 ${esc(when)}` : '') +
+        `，全批 ${allRows} 条、已删除 ${allDel} 条，其中属于 ${esc(date)} 的有 <b>${rows.length}</b> 条。` +
+        `<br>点左上角「计划日期」可切换或回到当前批次。`;
+    }
+
+    function paintDateMenu(batches, loading) {
+      if (loading) {
+        planDateMenu.innerHTML = '<div class="datepick-empty">正在读取历史批次…</div>';
+        return;
+      }
+      // 计划日期候选：每个批次覆盖的每一天，只保留最近 HISTORY_DAYS 天。
+      // 同一天可能出现在多个批次里（如 12-10 既在 12-09~12-10 也在 12-10~12-11），
+      // 按「前一天核对的那批」取：优先批次终点等于该日期的，其次起点最晚的。
+      const today = new Date();
+      const limit = new Date(today.getFullYear(), today.getMonth(), today.getDate() - HISTORY_DAYS);
+      const limStr = `${limit.getFullYear()}-${String(limit.getMonth() + 1).padStart(2, '0')}-${String(limit.getDate()).padStart(2, '0')}`;
+      const byDate = new Map();
+      const better = (a, b) => {
+        const aEnd = a.end === a._date, bEnd = b.end === b._date;
+        if (aEnd !== bEnd) return aEnd ? a : b;
+        return a.start > b.start ? a : b;
+      };
+      batches.forEach(b => {
+        let d = new Date(b.start + 'T00:00:00');
+        const end = new Date(b.end + 'T00:00:00');
+        while (d <= end) {
+          const s = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          if (s >= limStr) {
+            const cand = { date: s, start: b.start, end: b.end, sha: b.sha, when: b.when, _date: s };
+            byDate.set(s, byDate.has(s) ? better(byDate.get(s), cand) : cand);
+          }
+          d.setDate(d.getDate() + 1);
+        }
+      });
+      const items = [...byDate.values()].sort((a, b) => a.date < b.date ? 1 : -1);
+      const cur = dayOf(D.planRange[0]);
+      let html = `<div class="datepick-head">选择计划日期查看当天核对后的明细（只读）。<br>例：选 12-07 展示 12-06 核对的那批里属于 12-07 的计划。</div>`;
+      if (historyMode) {
+        html += `<button class="datepick-item current" data-act="back">← 回到当前批次<small>${esc(D.sourceFile)}</small></button>`;
+      }
+      if (!items.length) {
+        html += `<div class="datepick-empty">最近 ${HISTORY_DAYS} 天内没有可查看的历史批次。</div>`;
+      } else {
+        html += items.map(it => {
+          const isCur = !historyMode && it.date === cur;
+          const isSel = historyMode && it.date === historyKey;
+          return `<button class="datepick-item${isCur || isSel ? ' current' : ''}" data-date="${esc(it.date)}">` +
+            `${esc(it.date)}${isCur ? '（当前批次）' : ''}` +
+            `<small>${esc(it.start)} ~ ${esc(it.end)} 批次</small></button>`;
+        }).join('');
+      }
+      planDateMenu.innerHTML = html;
+      planDateMenu._items = items;
+    }
+
+    planDateBtn.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!planDateMenu.hidden) { planDateMenu.hidden = true; return; }
+      if (!token) { showTokenModal('查看历史计划需要先配置云端 Token'); return; }
+      planDateMenu.hidden = false;
+      paintDateMenu([], true);
+      try {
+        paintDateMenu(await listBatches(), false);
+      } catch (err) {
+        planDateMenu.innerHTML = `<div class="datepick-empty">读取历史失败：${esc(err.detail || err.message)}</div>`;
+      }
+    });
+
+    planDateMenu.addEventListener('click', async e => {
+      const item = e.target.closest('button.datepick-item');
+      if (!item) return;
+      if (item.dataset.act === 'back') {
+        planDateMenu.hidden = true;
+        setHistoryMode(false);
+        return;
+      }
+      const date = item.dataset.date;
+      const batch = (planDateMenu._items || []).find(b => b.date === date);
+      if (!batch) return;
+      planDateMenu.hidden = true;
+      planDateBtn.disabled = true;
+      const oldTxt = planDateBtn.textContent;
+      planDateBtn.textContent = '加载中…';
+      try {
+        const data = await loadBatch(batch.sha);
+        await showPlanDate(date, { ...batch, rows: data.rows || [], deletedRows: data.deletedRows || [] });
+      } catch (err) {
+        flash(`读取历史失败：${err.detail || err.message}`);
+        planDateBtn.textContent = oldTxt;
+      } finally {
+        planDateBtn.disabled = false;
+        if (historyMode) planDateBtn.textContent = `计划日期：${historyKey}`;
+      }
+    });
+
+    document.addEventListener('click', e => {
+      if (!planDateMenu.hidden && !e.target.closest('.datepick')) planDateMenu.hidden = true;
+    });
+
     /* ---------- 操作历史（Ctrl+Z 撤回） ---------- */
     const history = [];
     function snapshot() {
@@ -1172,6 +1415,7 @@
       if (history.length > 100) history.shift();
     }
     function undoStep() {
+      if (historyMode) { flash('历史计划只读，不能撤回'); return; }
       const s = history.pop();
       if (!s) { flash('没有可撤回的操作'); return; }
       rows = s.rows;
@@ -1232,9 +1476,10 @@
 
     function refreshStatus() {
       refreshMeta();
-      document.getElementById('editStatus').textContent =
-        `已选 ${selected.size} 条 · 已删除 ${deletedRows.length} 条 · 修改自动保存`;
-      document.getElementById('delSelBtn').disabled = selected.size === 0;
+      document.getElementById('editStatus').textContent = historyMode
+        ? `历史计划（只读）· ${rows.length} 条 · 已删除 ${deletedRows.length} 条`
+        : `已选 ${selected.size} 条 · 已删除 ${deletedRows.length} 条 · 修改自动保存`;
+      document.getElementById('delSelBtn').disabled = selected.size === 0 || historyMode;
       document.getElementById('delSelBtn').textContent = selected.size ? `删除选中 (${selected.size})` : '删除选中';
       const dlBtn = document.getElementById('delListBtn');
       dlBtn.disabled = deletedRows.length === 0;
@@ -1397,6 +1642,7 @@
     }
     function deleteSeqs(seqs) {
       if (!seqs.length) return;
+      if (historyMode) { flash('历史计划只读，不能删除'); return; }
       snapshot();
       const set = new Set(seqs);
       const del = rows.filter(r => set.has(r.seq));
@@ -1631,6 +1877,7 @@
       const btn = e.target.closest('button[data-act="toggleLoad"]');
       if (!btn) return;
       e.stopPropagation();
+      if (historyMode) { flash('历史计划只读，不能修改标记'); return; }
       const seq = Number(btn.dataset.seq);
       const r = rows.find(x => x.seq === seq);
       if (!r) return;
@@ -2009,6 +2256,7 @@
       if (!input.dataset.act) return;
       const r = rows.find(x => x.seq === Number(input.dataset.seq));
       if (!r) return;
+      if (historyMode) { flash('历史计划只读，不能修改'); applyFilter(false); return; }
       snapshot();
       if (input.dataset.act === 'ready') {
         r.readyTime = normalizeReady(input.value);
@@ -2111,6 +2359,8 @@
       if (!tr) return;
       const isGrip = !!e.target.closest('.grip');
       if (isGrip) {
+        // 历史只读：不启动排序拖拽
+        if (historyMode) { flash('历史计划只读，不能调整顺序'); return; }
         // 仅 ⠿ 手柄：拖动排序 / 拖到线体胶囊
         e.preventDefault();
         pending = { kind: 'reorder', seq: Number(tr.dataset.seq), x: e.clientX, y: e.clientY };
@@ -2306,6 +2556,8 @@
 
     async function checkForNewData() {
       if (reloading) return;
+      // 正在看历史计划：不打断，也不因到期而清空
+      if (historyMode) return;
       // 到达失效时间而页面还开着：清空展示
       if (!expired && Date.now() >= expiryAt) {
         expired = true;
