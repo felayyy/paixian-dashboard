@@ -712,11 +712,11 @@
       return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     })();
 
-    /* ---------- 数据有效期：生成次日 08:00 失效 ---------- */
+    /* ---------- 数据有效期：生成次日 13:00 失效 ---------- */
     const expiryOf = stamp => {
       const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(stamp || ''));
       if (!m) return Infinity;
-      const d = new Date(+m[1], +m[2] - 1, +m[3], 8, 0, 0, 0);
+      const d = new Date(+m[1], +m[2] - 1, +m[3], 13, 0, 0, 0);
       d.setDate(d.getDate() + 1);
       return d.getTime();
     };
@@ -2286,7 +2286,7 @@
     const dayNote = document.getElementById('dayNote');
     if (expired) {
       dayNote.hidden = false;
-      dayNote.textContent = `上一批计划已于今日 08:00 清空（原数据生成于 ${D.generatedAt}）。今日计划每天约 15:30 产出，页面会自动刷新载入，无需手动操作。`;
+      dayNote.textContent = `上一批计划已于今日 13:00 清空（原数据生成于 ${D.generatedAt}）。今日计划每天约 15:30 产出，页面会自动刷新载入，无需手动操作。`;
     }
 
     // 启动云同步：有 Token 则先读云端，没有再考虑本地缓存
@@ -2316,7 +2316,7 @@
         applyFilter(false);
         flash('已到数据有效期，计划清空，等待今日新数据');
         dayNote.hidden = false;
-        dayNote.textContent = `上一批计划已于今日 08:00 清空（原数据生成于 ${D.generatedAt}）。今日计划每天约 15:30 产出，页面会自动刷新载入，无需手动操作。`;
+        dayNote.textContent = `上一批计划已于今日 13:00 清空（原数据生成于 ${D.generatedAt}）。今日计划每天约 15:30 产出，页面会自动刷新载入，无需手动操作。`;
       }
       try {
         const res = await fetch('version.json?_=' + Date.now(), { cache: 'no-store' });
