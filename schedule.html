@@ -53,6 +53,20 @@
     }
     .spacer { margin-left: auto; }
     .status { color: var(--muted); font-size: 12px; }
+    /* 线号筛选胶囊 */
+    .line-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      padding: 8px 12px; margin-bottom: 12px;
+    }
+    .line-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill-btn {
+      height: 26px; padding: 0 12px; font-size: 12px; border-radius: 999px;
+      border: 1px solid var(--line); color: var(--muted); background: #fff;
+    }
+    .pill-btn:hover { border-color: #b9bfc7; color: var(--ink); }
+    .pill-btn.active { background: #1f2328; border-color: #1f2328; color: #fff; }
     .note {
       margin-bottom: 12px; padding: 10px 14px; border-radius: 8px;
       background: #fff8e6; border: 1px solid #fde68a; color: #92400e;
@@ -205,6 +219,11 @@
       .main { padding: 10px 12px calc(40px + env(safe-area-inset-bottom)); }
       .toolbar { gap: 6px; padding: 8px; }
       .toolbar select, .toolbar button { height: 32px; padding: 0 9px; font-size: 12px; }
+      .line-bar { padding: 8px 10px; }
+      .line-bar .line-label { display: none; }
+      .pill-group { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+      .pill-group::-webkit-scrollbar { display: none; }
+      .pill-btn { flex: 0 0 auto; height: 30px; }
       .table-wrap { max-height: none; }
       .cfg-modal-card { width: calc(100vw - 16px); padding: 14px; }
       .cfg-body { max-height: 70vh; }
@@ -238,10 +257,15 @@
     <div class="note" id="note" hidden></div>
 
     <div class="toolbar">
-      <button id="exportBtn" title="导出全部排班 Excel">导出 Excel</button>
+      <button id="exportBtn" title="按当前筛选导出 Excel">导出 Excel</button>
       <button id="cfgBtn" title="配置缺用工模型成品的默认岗位人数">默认模型配置</button>
       <span class="spacer"></span>
       <span class="status" id="status"></span>
+    </div>
+
+    <div class="line-bar">
+      <span class="line-label">线号</span>
+      <div class="pill-group" id="linePills"></div>
     </div>
 
     <div class="card">
@@ -419,8 +443,12 @@
       const lockedPager = document.getElementById('lockedPager');
       const statusEl = document.getElementById('status');
       const noteEl = document.getElementById('note');
+      const linePills = document.getElementById('linePills');
 
       const dates = [...new Set(locked.map(r => r.date))].sort();
+      // 线号胶囊固定给 301-310 这 10 条线
+      const LINES = Array.from({ length: 10 }, (_, i) => String(301 + i));
+      let activeLine = '';
       let page = 1;
       const pageSize = 50;
 
@@ -440,9 +468,25 @@
         noteEl.textContent = `有 ${compressed.length} 组「线体+日期」的计划总工时超过 ${D.hoursPerDay} 小时，已按比例压缩到 ${D.hoursPerDay} 小时（压缩最狠的是 ${worst.line} 线 ${worst.date}，原始 ${worst.rawMinutes} 分钟 → 保留 ${Math.round(worst.scale * 100)}%）。人力需求不受影响。`;
       }
 
-      // 不做视图筛选：全量计划一次列出
+      // 线号筛选：点哪个线就只看那条线，再点一次（或点「全部」）回到全量
+      function renderPills() {
+        linePills.innerHTML = ['', ...LINES].map(v => `
+          <button class="pill-btn ${String(activeLine) === v ? 'active' : ''}" data-line="${esc(v)}">${v === '' ? '全部' : esc(v) + ' 线'}</button>`).join('');
+      }
+      linePills.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-line]');
+        if (!btn) return;
+        const v = btn.dataset.line;
+        activeLine = String(activeLine) === v ? '' : v;
+        page = 1;
+        renderPills();
+        render();
+      });
+
       function currentLocked() {
-        return locked.slice();
+        return activeLine
+          ? locked.filter(r => String(r.line) === String(activeLine))
+          : locked.slice();
       }
 
       // 按「日期 + 线体 + 时段」分组
@@ -536,10 +580,10 @@
         });
 
         lockedBody.innerHTML = body.length ? body.join('') :
-          '<tr><td colspan="12" class="empty">没有排班数据</td></tr>';
+          `<tr><td colspan="12" class="empty">${activeLine ? activeLine + ' 线没有排班数据' : '没有排班数据'}</td></tr>`;
 
         document.getElementById('lockedSub').textContent =
-          `全部日期 ${dates.length} 天 · 全部产线 · ${groups.length} 个时段 · ${list.length} 条计划`;
+          `全部日期 ${dates.length} 天 · ${activeLine ? activeLine + ' 线' : '全部产线'} · ${groups.length} 个时段 · ${list.length} 条计划`;
 
         lockedPager.innerHTML = `
           <span>共 ${groups.length} 个时段 · 第 ${page} / ${totalPages} 页</span>
@@ -555,6 +599,7 @@
         statusEl.textContent = `求解状态 ${D.status || '—'}${rosterTxt}`;
       }
 
+      renderPills();
       render();
 
       /* ---------- 默认模型配置（写云端 schedule-config.json） ---------- */
@@ -782,7 +827,7 @@
       });
 
       /* ---------- 导出 Excel ---------- */
-      document.getElementById('exportBtn').addEventListener('click', () => exportLocked(locked, people, shortages, D));
+      document.getElementById('exportBtn').addEventListener('click', () => exportLocked(locked, people, shortages, D, activeLine));
     }
 
     /* ---------- xlsx 生成（不压缩 zip） ---------- */
@@ -866,9 +911,9 @@
         { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }
 
-    function exportLocked(locked, people, shortages, D) {
-      const list = locked;
-      if (!list.length) { alert('没有可导出的数据'); return; }
+    function exportLocked(locked, people, shortages, D, line) {
+      const list = line ? locked.filter(r => String(r.line) === String(line)) : locked;
+      if (!list.length) { alert(line ? `${line} 线没有可导出的数据` : '没有可导出的数据'); return; }
       const groups = new Map();
       list.forEach(r => {
         const key = r.date + '|' + r.line + '|' + r.slot;
@@ -983,7 +1028,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `切片排班_${stamp}.xlsx`;
+      a.download = `切片排班_${line ? line + '线_' : ''}${stamp}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
