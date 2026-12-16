@@ -264,6 +264,8 @@
     </div>
 
     <div class="line-bar">
+      <span class="line-label">顺序</span>
+      <div class="pill-group" id="viewPills"></div>
       <span class="line-label">线号</span>
       <div class="pill-group" id="linePills"></div>
     </div>
@@ -465,9 +467,30 @@
     const JOB_ORDER = ['组装岗', '背板锁附岗', '成品内包岗', '检包岗', '成品外包岗'];
 
     function bootApp(D) {
-      const locked = D.locked || [];
-      const people = D.people || [];
-      const shortages = D.shortages || [];
+      // 两套结果：原顺序 / 线内顺序优化（求解器排顺序，压人数峰值）
+      const VIEWS = {
+        raw: {
+          label: '原顺序',
+          locked: D.locked || [],
+          people: D.people || [],
+          shortages: D.shortages || [],
+          status: D.status || '—',
+          peakSum: D.peakSum,
+        },
+      };
+      if (D.optimized && D.optimized.locked) {
+        VIEWS.opt = {
+          label: '顺序优化',
+          locked: D.optimized.locked,
+          people: D.optimized.people || [],
+          shortages: D.optimized.shortages || [],
+          status: D.optimized.status || '—',
+          peakSum: D.optimized.stats ? D.optimized.stats.peakSum : null,
+          failedLines: D.optimized.failedLines || [],
+        };
+      }
+      let view = 'raw';
+
       const slots = D.slots || [];
 
       const lockedBody = document.getElementById('lockedBody');
@@ -475,20 +498,23 @@
       const statusEl = document.getElementById('status');
       const noteEl = document.getElementById('note');
       const linePills = document.getElementById('linePills');
+      const viewPills = document.getElementById('viewPills');
 
-      const dates = [...new Set(locked.map(r => r.date))].sort();
+      const dates = [...new Set(VIEWS.raw.locked.map(r => r.date))].sort();
       // 线号胶囊固定给 301-310 这 10 条线
       const LINES = Array.from({ length: 10 }, (_, i) => String(301 + i));
       let activeLine = '';
       let page = 1;
       const pageSize = 50;
 
+      const cur = () => VIEWS[view];
+
       document.getElementById('meta').textContent =
         `生成 ${D.generatedAt} · 核对 ${D.confirmedAt || '—'} · 排产区间 ${(D.planRange || []).join(' ~ ')}`;
 
       // 状态提示
       const compressed = D.compressed || [];
-      if (!locked.length) {
+      if (!VIEWS.raw.locked.length) {
         noteEl.hidden = false;
         noteEl.className = 'note err';
         noteEl.textContent = '还没有排班数据。请先在「排线明细」页面点「确认核对完成」，19:00 / 19:30 定时任务会自动算出排班表。';
@@ -498,6 +524,20 @@
         const worst = compressed.slice().sort((a, b) => a.scale - b.scale)[0];
         noteEl.textContent = `有 ${compressed.length} 组「线体+日期」的计划总工时超过 ${D.hoursPerDay} 小时，已按比例压缩到 ${D.hoursPerDay} 小时（压缩最狠的是 ${worst.line} 线 ${worst.date}，原始 ${worst.rawMinutes} 分钟 → 保留 ${Math.round(worst.scale * 100)}%）。人力需求不受影响。`;
       }
+
+      // 顺序切换：原顺序 / 顺序优化（求解器排线内顺序，压人数峰值）
+      function renderViewPills() {
+        viewPills.innerHTML = Object.entries(VIEWS).map(([k, v]) => `
+          <button class="pill-btn ${view === k ? 'active' : ''}" data-view="${k}">${esc(v.label)}</button>`).join('');
+      }
+      viewPills.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-view]');
+        if (!btn || btn.dataset.view === view) return;
+        view = btn.dataset.view;
+        page = 1;
+        renderViewPills();
+        render();
+      });
 
       // 线号筛选：点哪个线就只看那条线，再点一次（或点「全部」）回到全量
       function renderPills() {
@@ -515,9 +555,10 @@
       });
 
       function currentLocked() {
+        const all = cur().locked;
         return activeLine
-          ? locked.filter(r => String(r.line) === String(activeLine))
-          : locked.slice();
+          ? all.filter(r => String(r.line) === String(activeLine))
+          : all.slice();
       }
 
       // 按「日期 + 线体 + 时段」分组
@@ -534,6 +575,7 @@
 
       function laborCell(g) {
         // 该线该时段的实际排班人员（按岗位分组）
+        const people = cur().people;
         const rows = people.filter(p => p.date === g.rows[0].date && String(p.line) === String(g.line) && p.slot === g.slot);
         if (!rows.length) return '<span class="tag">未排班</span>';
         const byJob = new Map();
@@ -551,7 +593,7 @@
             return `<div class="labor-group"><strong>${esc(job)} ${list.length}人</strong>${names}</div>`;
           });
         // 缺口
-        const miss = shortages.filter(s => s.date === g.rows[0].date && String(s.line) === String(g.line) && s.slot === g.slot);
+        const miss = cur().shortages.filter(s => s.date === g.rows[0].date && String(s.line) === String(g.line) && s.slot === g.slot);
         miss.forEach(s => {
           parts.push(`<div class="labor-group"><span class="tag miss">${esc(s.jobName)} 缺 ${s.missing} 人</span></div>`);
         });
@@ -560,6 +602,7 @@
 
       function restCell(g) {
         // 机动人员：该线原属员工中，本时段没有任何安排的人
+        const people = cur().people;
         const date = g.rows[0].date, line = String(g.line);
         const assigned = new Set(people.filter(p => p.date === date && p.slot === g.slot).map(p => p.employeeNo));
         const roster = new Map();
@@ -623,13 +666,16 @@
         document.getElementById('prevBtn').onclick = () => { page--; render(); };
         document.getElementById('nextBtn').onclick = () => { page++; render(); };
 
+        const v = cur();
         const rs = D.roster || {};
         const rosterTxt = rs.source
           ? ` · 名单${rs.source === 'cache' ? '用缓存' : '来自飞书'} ${rs.count || 0} 人${rs.fetchedAt ? '（' + rs.fetchedAt + '）' : ''}`
           : '';
-        statusEl.textContent = `求解状态 ${D.status || '—'}${rosterTxt}`;
+        const peakTxt = v.peakSum != null ? ` · 峰值合计 ${v.peakSum}` : '';
+        statusEl.textContent = `${v.label} · 求解状态 ${v.status}${peakTxt}${rosterTxt}`;
       }
 
+      renderViewPills();
       renderPills();
       render();
 
@@ -858,7 +904,8 @@
       });
 
       /* ---------- 导出 Excel ---------- */
-      document.getElementById('exportBtn').addEventListener('click', () => exportLocked(locked, people, shortages, D, activeLine));
+      document.getElementById('exportBtn').addEventListener('click',
+        () => exportLocked(cur().locked, cur().people, cur().shortages, D, activeLine, cur().label));
     }
 
     /* ---------- xlsx 生成（不压缩 zip） ---------- */
@@ -942,7 +989,7 @@
         { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }
 
-    function exportLocked(locked, people, shortages, D, line) {
+    function exportLocked(locked, people, shortages, D, line, viewLabel) {
       const list = line ? locked.filter(r => String(r.line) === String(line)) : locked;
       if (!list.length) { alert(line ? `${line} 线没有可导出的数据` : '没有可导出的数据'); return; }
       const groups = new Map();
@@ -1059,7 +1106,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `切片排班_${line ? line + '线_' : ''}${stamp}.xlsx`;
+      a.download = `切片排班_${viewLabel && viewLabel !== '原顺序' ? viewLabel + '_' : ''}${line ? line + '线_' : ''}${stamp}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
