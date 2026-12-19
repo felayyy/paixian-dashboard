@@ -119,6 +119,7 @@
     .tag.cross { background: #eef4ff; border-color: #cfe0ff; color: var(--blue); }
     .tag.miss { background: #fef3f2; border-color: #fecdca; color: var(--red); font-weight: 600; }
     .ell { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+    .name-cell { white-space: normal; min-width: 220px; max-width: 320px; line-height: 1.5; }
     .labor-cell { white-space: normal; min-width: 260px; line-height: 1.8; }
     .labor-group { margin-bottom: 2px; }
     .labor-group > strong { display: inline-block; min-width: 96px; font-weight: 600; }
@@ -288,7 +289,7 @@
             </tr>
             <tr class="sub-head">
               <th class="grp">产品编码</th><th>用工人数</th><th>区间开始</th><th>区间结束</th>
-              <th class="grp">产品编码</th><th>用工人数</th><th>实际开始</th><th>实际结束</th>
+              <th class="grp">产品名称</th><th>用工人数</th><th>实际开始</th><th>实际结束</th>
             </tr>
           </thead>
           <tbody id="lockedBody"></tbody>
@@ -465,6 +466,13 @@
     const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const fmt = new Intl.NumberFormat('zh-CN');
     const JOB_ORDER = ['组装岗', '背板锁附岗', '成品内包岗', '检包岗', '成品外包岗'];
+    // 【客户】【订单号】【款号】规格，缺项跳过
+    const productName = r => [
+      r.customer ? `【${r.customer}】` : '',
+      r.order ? `【${r.order}】` : '',
+      r.actualStyle ? `【${r.actualStyle}】` : '',
+      String(r.spec || '').trim()
+    ].join('');
 
     function bootApp(D) {
       // 两套结果：原顺序 / 线内顺序优化（求解器排顺序，压人数峰值）
@@ -644,7 +652,7 @@
               ${isFirstOfLine ? `<td class="line-cell" rowspan="${lineRowCount.get(g.line)}">${esc(g.line)} 线</td>` : ''}
               ${ri === 0 ? `<td rowspan="${g.rows.length}">${esc(r.slotStart)}-${esc(r.slotEnd)}</td>` : ''}
               ${modelCells}
-              <td class="grp-model">${esc(r.actualSku)}${r.actualIsDefault ? ' <span class="tag def">默认</span>' : ''}</td>
+              <td class="grp-model name-cell" title="${esc(productName(r))}">${esc(productName(r))}${r.actualIsDefault ? ' <span class="tag def">默认</span>' : ''}</td>
               <td class="grp-model num">${r.actualHeadcount} 人</td>
               <td class="grp-model">${esc(r.actualStart)}</td>
               <td class="grp-model">${esc(r.actualEnd)}</td>
@@ -1002,7 +1010,7 @@
         Number(a.line) - Number(b.line) || a.date.localeCompare(b.date) || a.slot - b.slot);
 
       const HEAD = ['预计生产时间', '产线', '时段', '锁定产品编码', '锁定用工人数', '区间开始', '区间结束',
-        '实际产品编码', '实际用工人数', '实际开始', '实际结束', '实际用人', '机动人员'];
+        '产品名称', '实际用工人数', '实际开始', '实际结束', '实际用人', '机动人员'];
       const rows = [HEAD];
       sorted.forEach(g => {
         const date = g.date;
@@ -1031,7 +1039,7 @@
             i === 0 ? r.modelHeadcount : '',
             i === 0 ? r.slotStart : '',
             i === 0 ? r.slotEnd : '',
-            r.actualSku + (r.actualIsDefault ? '（默认模型）' : ''),
+            productName(r) + (r.actualIsDefault ? '（默认模型）' : ''),
             r.actualHeadcount,
             r.actualStart,
             r.actualEnd,
@@ -1053,7 +1061,7 @@
             : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
         }).join('') + '</row>';
       }).join('');
-      const widths = [14, 12, 14, 18, 12, 12, 12, 18, 12, 12, 12, 42, 30];
+      const widths = [14, 12, 14, 18, 12, 12, 12, 46, 12, 12, 12, 42, 30];
       const sheetXml =
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
